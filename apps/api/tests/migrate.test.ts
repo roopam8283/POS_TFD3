@@ -1,0 +1,49 @@
+import { PrismaClient } from "@prisma/client";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  TEST_DATABASE_URL,
+  migrateDatabase,
+  recreateTestDatabase,
+} from "./setup";
+
+const EXPECTED_TABLES = [
+  "outlets",
+  "zones",
+  "users",
+  "sessions",
+  "menu_categories",
+  "menu_items",
+  "tables",
+  "orders",
+  "order_items",
+  "kots",
+  "payments",
+  "print_jobs",
+  "outbox_events",
+  "audit_log",
+];
+
+describe("migration", () => {
+  const prisma = new PrismaClient({
+    datasources: { db: { url: TEST_DATABASE_URL } },
+  });
+
+  beforeAll(() => {
+    recreateTestDatabase();
+    migrateDatabase(TEST_DATABASE_URL);
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  it("runs on a clean test database", async () => {
+    const rows = await prisma.$queryRaw<Array<{ tablename: string }>>`
+      SELECT tablename FROM pg_tables WHERE schemaname = 'public'
+    `;
+    const tables = rows.map((row) => row.tablename);
+    for (const table of EXPECTED_TABLES) {
+      expect(tables).toContain(table);
+    }
+  });
+});

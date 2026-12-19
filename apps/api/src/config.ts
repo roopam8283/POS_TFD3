@@ -1,0 +1,33 @@
+export type AppConfig = {
+  outletCode: string;
+  sessionTtlHours: number;
+  pinLockoutAttempts: number;
+  pinLockoutMinutes: number;
+};
+
+function readPositiveInt(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw === "") {
+    return fallback;
+  }
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new Error(`${name} must be a positive integer`);
+  }
+  return value;
+}
+
+/** Load API settings from environment variables. */
+export function loadConfig(): AppConfig {
+  const outletCode = process.env.OUTLET_CODE ?? "tfd-1";
+  if (outletCode.trim() === "") {
+    throw new Error("OUTLET_CODE must not be empty");
+  }
+
+  return {
+    outletCode,
+    sessionTtlHours: readPositiveInt("SESSION_TTL_HOURS", 12),
+    pinLockoutAttempts: readPositiveInt("PIN_LOCKOUT_ATTEMPTS", 5),
+    pinLockoutMinutes: readPositiveInt("PIN_LOCKOUT_MINUTES", 5),
+  };
+}

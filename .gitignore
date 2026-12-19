@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.next/
+.env
+*.log
+.DS_Store
+coverage/
+apps/web/next-env.d.ts
+packages/db/src/generated/

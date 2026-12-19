@@ -1,0 +1,181 @@
+import { PrismaClient, UserRole } from "@prisma/client";
+import bcrypt from "bcryptjs";
+
+const prisma = new PrismaClient();
+
+const OUTLET_CODE = "tfd-1";
+
+const TEST_USERS: Array<{
+  name: string;
+  staffCode: string;
+  role: UserRole;
+  pin: string;
+}> = [
+  { name: "Owner", staffCode: "OWN001", role: "owner", pin: "1001" },
+  { name: "Manager", staffCode: "MGR001", role: "manager", pin: "1002" },
+  { name: "Cashier", staffCode: "CSH001", role: "cashier", pin: "1003" },
+  { name: "Waiter", staffCode: "WTR001", role: "waiter", pin: "1004" },
+  { name: "Kitchen", staffCode: "KIT001", role: "kitchen", pin: "1005" },
+  { name: "Front Desk", staffCode: "FDK001", role: "front_desk", pin: "1006" },
+];
+
+const ZONES = [
+  { name: "Ground dining", code: "ground_dining" },
+  { name: "Outdoor stall", code: "outdoor_stall" },
+  { name: "Banquet", code: "banquet" },
+  { name: "Rooms", code: "rooms" },
+];
+
+const CATEGORIES = [
+  { name: "Main course", sortOrder: 1 },
+  { name: "Breads", sortOrder: 2 },
+  { name: "Stall", sortOrder: 3 },
+  { name: "Banquet", sortOrder: 4 },
+];
+
+const MENU_ITEMS = [
+  {
+    name: "Dal Tadka",
+    category: "Main course",
+    pricePaise: 18000,
+    taxRateBps: 500,
+    kitchenStation: "main_kitchen",
+  },
+  {
+    name: "Butter Chicken",
+    category: "Main course",
+    pricePaise: 32000,
+    taxRateBps: 500,
+    kitchenStation: "main_kitchen",
+  },
+  {
+    name: "Tandoori Roti",
+    category: "Breads",
+    pricePaise: 2500,
+    taxRateBps: 500,
+    kitchenStation: "main_kitchen",
+  },
+  {
+    name: "Masala Chai",
+    category: "Stall",
+    pricePaise: 2000,
+    taxRateBps: 500,
+    kitchenStation: "chaat",
+  },
+  {
+    name: "Samosa",
+    category: "Stall",
+    pricePaise: 3000,
+    taxRateBps: 500,
+    kitchenStation: "chaat",
+  },
+  {
+    name: "Golgappa",
+    category: "Stall",
+    pricePaise: 4000,
+    taxRateBps: 500,
+    kitchenStation: "chaat",
+  },
+  {
+    name: "Veg Banquet Plate",
+    category: "Banquet",
+    pricePaise: 45000,
+    taxRateBps: 500,
+    kitchenStation: "banquet_prep",
+  },
+];
+
+/** Load the sample outlet data. Safe to run more than once. */
+async function seed(): Promise<void> {
+  const outlet = await prisma.outlet.upsert({
+    where: { code: OUTLET_CODE },
+    update: { name: "Top Family Dhaba" },
+    create: { name: "Top Family Dhaba", code: OUTLET_CODE },
+  });
+
+  for (const zone of ZONES) {
+    await prisma.zone.upsert({
+      where: { outletId_code: { outletId: outlet.id, code: zone.code } },
+      update: { name: zone.name },
+      create: { outletId: outlet.id, name: zone.name, code: zone.code },
+    });
+  }
+
+  const categories = new Map<string, string>();
+  for (const category of CATEGORIES) {
+    const row = await prisma.menuCategory.upsert({
+      where: { outletId_name: { outletId: outlet.id, name: category.name } },
+      update: { sortOrder: category.sortOrder },
+      create: {
+        outletId: outlet.id,
+        name: category.name,
+        sortOrder: category.sortOrder,
+      },
+    });
+    categories.set(category.name, row.id);
+  }
+
+  for (const item of MENU_ITEMS) {
+    const categoryId = categories.get(item.category);
+    if (!categoryId) {
+      throw new Error(`Missing category ${item.category}`);
+    }
+    await prisma.menuItem.upsert({
+      where: { outletId_name: { outletId: outlet.id, name: item.name } },
+      update: {
+        categoryId,
+        pricePaise: item.pricePaise,
+        taxRateBps: item.taxRateBps,
+        kitchenStation: item.kitchenStation,
+        isActive: true,
+      },
+      create: {
+        outletId: outlet.id,
+        categoryId,
+        name: item.name,
+        pricePaise: item.pricePaise,
+        taxRateBps: item.taxRateBps,
+        kitchenStation: item.kitchenStation,
+      },
+    });
+  }
+
+  for (const user of TEST_USERS) {
+    const pinHash = await bcrypt.hash(user.pin, 10);
+    await prisma.user.upsert({
+      where: {
+        outletId_staffCode: { outletId: outlet.id, staffCode: user.staffCode },
+      },
+      update: {
+        name: user.name,
+        role: user.role,
+        pinHash,
+        isActive: true,
+        failedPinAttempts: 0,
+        lockedUntil: null,
+      },
+      create: {
+        outletId: outlet.id,
+        name: user.name,
+        staffCode: user.staffCode,
+        role: user.role,
+        pinHash,
+      },
+    });
+  }
+
+  console.log("Seed complete.");
+  console.log("Test PINs:");
+  for (const user of TEST_USERS) {
+    console.log(`  ${user.role}: ${user.pin} (${user.staffCode})`);
+  }
+}
+
+seed()
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

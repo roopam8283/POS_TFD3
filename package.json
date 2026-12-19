@@ -1,0 +1,19 @@
+{
+  "name": "pos-tfd",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "db:generate": "npm run generate -w @pos/db",
+    "db:migrate": "npm run migrate -w @pos/db",
+    "db:migrate:dev": "npm run migrate:dev -w @pos/db",
+    "seed": "npm run seed -w @pos/db",
+    "dev:api": "npm run dev -w @pos/api",
+    "dev:web": "npm run dev -w @pos/web",
+    "start:worker": "npm run start -w @pos/worker",
+    "test": "npm run test -w @pos/api",
+    "build": "npm run build -w @pos/db && npm run build -w @pos/api && npm run build -w @pos/web"
+  }
+}

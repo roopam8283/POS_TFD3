@@ -1,0 +1,318 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  owner
+  manager
+  cashier
+  waiter
+  kitchen
+  front_desk
+}
+
+enum OrderStatus {
+  open
+  kot_sent
+  served
+  billed
+  paid
+  void
+  cancelled
+}
+
+enum PaymentMethod {
+  cash
+  upi
+  card
+}
+
+enum KotStatus {
+  pending
+  printed
+  cancelled
+}
+
+enum PrintJobStatus {
+  queued
+  printing
+  printed
+  failed
+}
+
+enum OutboxStatus {
+  pending
+  published
+  failed
+}
+
+model Outlet {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  code      String   @unique
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  zones          Zone[]
+  users          User[]
+  sessions       Session[]
+  menuCategories MenuCategory[]
+  menuItems      MenuItem[]
+  tables         Table[]
+  orders         Order[]
+  orderItems     OrderItem[]
+  kots           Kot[]
+  payments       Payment[]
+  printJobs      PrintJob[]
+  outboxEvents   OutboxEvent[]
+  auditLogs      AuditLog[]
+
+  @@map("outlets")
+}
+
+model Zone {
+  id        String   @id @default(uuid()) @db.Uuid
+  outletId  String   @map("outlet_id") @db.Uuid
+  name      String
+  code      String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  outlet Outlet  @relation(fields: [outletId], references: [id])
+  tables Table[]
+  orders Order[]
+
+  @@unique([outletId, code])
+  @@index([outletId])
+  @@map("zones")
+}
+
+model User {
+  id                 String    @id @default(uuid()) @db.Uuid
+  outletId           String    @map("outlet_id") @db.Uuid
+  name               String
+  staffCode          String    @map("staff_code")
+  role               UserRole
+  pinHash            String    @map("pin_hash")
+  isActive           Boolean   @default(true) @map("is_active")
+  failedPinAttempts  Int       @default(0) @map("failed_pin_attempts")
+  lockedUntil        DateTime? @map("locked_until")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  outlet    Outlet     @relation(fields: [outletId], references: [id])
+  sessions  Session[]
+  auditLogs AuditLog[]
+
+  @@unique([outletId, staffCode])
+  @@index([outletId])
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  outletId  String   @map("outlet_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  tokenHash String   @unique @map("token_hash")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  outlet Outlet @relation(fields: [outletId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@index([outletId])
+  @@index([userId])
+  @@map("sessions")
+}
+
+model MenuCategory {
+  id        String   @id @default(uuid()) @db.Uuid
+  outletId  String   @map("outlet_id") @db.Uuid
+  name      String
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  outlet Outlet     @relation(fields: [outletId], references: [id])
+  items  MenuItem[]
+
+  @@unique([outletId, name])
+  @@index([outletId])
+  @@map("menu_categories")
+}
+
+model MenuItem {
+  id             String   @id @default(uuid()) @db.Uuid
+  outletId       String   @map("outlet_id") @db.Uuid
+  categoryId     String   @map("category_id") @db.Uuid
+  name           String
+  pricePaise     Int      @map("price_paise")
+  taxRateBps     Int      @map("tax_rate_bps")
+  kitchenStation String   @map("kitchen_station")
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  outlet     Outlet       @relation(fields: [outletId], references: [id])
+  category   MenuCategory @relation(fields: [categoryId], references: [id])
+  orderItems OrderItem[]
+
+  @@unique([outletId, name])
+  @@index([outletId])
+  @@map("menu_items")
+}
+
+model Table {
+  id        String   @id @default(uuid()) @db.Uuid
+  outletId  String   @map("outlet_id") @db.Uuid
+  zoneId    String   @map("zone_id") @db.Uuid
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  outlet Outlet  @relation(fields: [outletId], references: [id])
+  zone   Zone    @relation(fields: [zoneId], references: [id])
+  orders Order[]
+
+  @@unique([outletId, zoneId, name])
+  @@index([outletId])
+  @@map("tables")
+}
+
+model Order {
+  id          String      @id @default(uuid()) @db.Uuid
+  outletId    String      @map("outlet_id") @db.Uuid
+  zoneId      String      @map("zone_id") @db.Uuid
+  tableId     String?     @map("table_id") @db.Uuid
+  orderNumber String      @map("order_number")
+  status      OrderStatus @default(open)
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  outlet   Outlet      @relation(fields: [outletId], references: [id])
+  zone     Zone        @relation(fields: [zoneId], references: [id])
+  table    Table?      @relation(fields: [tableId], references: [id])
+  items    OrderItem[]
+  kots     Kot[]
+  payments Payment[]
+
+  @@unique([outletId, orderNumber])
+  @@index([outletId])
+  @@map("orders")
+}
+
+model OrderItem {
+  id            String   @id @default(uuid()) @db.Uuid
+  outletId      String   @map("outlet_id") @db.Uuid
+  orderId       String   @map("order_id") @db.Uuid
+  menuItemId    String   @map("menu_item_id") @db.Uuid
+  kotId         String?  @map("kot_id") @db.Uuid
+  quantity      Int
+  unitPricePaise Int     @map("unit_price_paise")
+  taxRateBps    Int      @map("tax_rate_bps")
+  note          String?
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  outlet   Outlet   @relation(fields: [outletId], references: [id])
+  order    Order    @relation(fields: [orderId], references: [id])
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id])
+  kot      Kot?     @relation(fields: [kotId], references: [id])
+
+  @@index([outletId])
+  @@index([orderId])
+  @@map("order_items")
+}
+
+model Kot {
+  id             String    @id @default(uuid()) @db.Uuid
+  outletId       String    @map("outlet_id") @db.Uuid
+  orderId        String    @map("order_id") @db.Uuid
+  kotNumber      String    @map("kot_number")
+  kitchenStation String    @map("kitchen_station")
+  status         KotStatus @default(pending)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  outlet Outlet      @relation(fields: [outletId], references: [id])
+  order  Order       @relation(fields: [orderId], references: [id])
+  items  OrderItem[]
+
+  @@unique([outletId, kotNumber])
+  @@index([outletId])
+  @@map("kots")
+}
+
+model Payment {
+  id          String        @id @default(uuid()) @db.Uuid
+  outletId    String        @map("outlet_id") @db.Uuid
+  orderId     String        @map("order_id") @db.Uuid
+  method      PaymentMethod
+  amountPaise Int           @map("amount_paise")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  outlet Outlet @relation(fields: [outletId], references: [id])
+  order  Order  @relation(fields: [orderId], references: [id])
+
+  @@index([outletId])
+  @@index([orderId])
+  @@map("payments")
+}
+
+model PrintJob {
+  id            String         @id @default(uuid()) @db.Uuid
+  outletId      String         @map("outlet_id") @db.Uuid
+  jobType       String         @map("job_type")
+  payload       Json
+  status        PrintJobStatus @default(queued)
+  attempts      Int            @default(0)
+  printerTarget String?        @map("printer_target")
+  isDuplicate   Boolean        @default(false) @map("is_duplicate")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  outlet Outlet @relation(fields: [outletId], references: [id])
+
+  @@index([outletId])
+  @@map("print_jobs")
+}
+
+model OutboxEvent {
+  id        String       @id @default(uuid()) @db.Uuid
+  outletId  String       @map("outlet_id") @db.Uuid
+  eventType String       @map("event_type")
+  payload   Json
+  status    OutboxStatus @default(pending)
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+
+  outlet Outlet @relation(fields: [outletId], references: [id])
+
+  @@index([outletId])
+  @@map("outbox_events")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  outletId    String   @map("outlet_id") @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  action      String
+  entityType  String   @map("entity_type")
+  entityId    String?  @map("entity_id") @db.Uuid
+  detail      Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  outlet    Outlet @relation(fields: [outletId], references: [id])
+  actorUser User?  @relation(fields: [actorUserId], references: [id])
+
+  @@index([outletId])
+  @@map("audit_log")
+}
