@@ -10,6 +10,7 @@ import {
   fetchMenu,
   fetchOrder,
   fetchTables,
+  generateBill,
   mergeOrder,
   sendOrder,
   serveOrder,
@@ -281,6 +282,18 @@ export default function OrderPage() {
               }}
             >
               Split selected
+            </button>
+            <button
+              type="button"
+              className="min-h-14 rounded-lg bg-emerald-800 text-lg text-white"
+              onClick={() => {
+                void run(async () => {
+                  const result = await generateBill(order.id);
+                  router.push(`/bills/${result.bill.id}`);
+                });
+              }}
+            >
+              Generate bill
             </button>
           </div>
 

@@ -1,10 +1,10 @@
 import type { OrderStatus } from "@pos/db";
 
 const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
-  open: ["kot_sent", "cancelled"],
-  kot_sent: ["served"],
-  served: [],
-  billed: [],
+  open: ["kot_sent", "cancelled", "billed"],
+  kot_sent: ["served", "billed"],
+  served: ["billed"],
+  billed: ["paid"],
   paid: [],
   void: [],
   cancelled: [],
@@ -43,4 +43,15 @@ export function assertEditable(status: OrderStatus): void {
   if (!isEditableStatus(status)) {
     throw new OrderRuleError(409, "Order cannot be edited");
   }
+}
+
+/** Outdoor stall may bill from open. Other zones need kot_sent or served. */
+export function canGenerateBill(
+  status: OrderStatus,
+  zoneCode: string,
+): boolean {
+  if (zoneCode === "outdoor_stall") {
+    return status === "open" || status === "kot_sent" || status === "served";
+  }
+  return status === "kot_sent" || status === "served";
 }

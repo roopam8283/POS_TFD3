@@ -51,12 +51,26 @@ enum OutboxStatus {
   failed
 }
 
+enum BillStatus {
+  open
+  paid
+}
+
+enum DiscountType {
+  flat
+  percent
+}
+
 model Outlet {
-  id        String   @id @default(uuid()) @db.Uuid
-  name      String
-  code      String   @unique
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id                 String   @id @default(uuid()) @db.Uuid
+  name               String
+  code               String   @unique
+  pricesIncludeTax   Boolean  @default(false) @map("prices_include_tax")
+  roundToWholeRupee  Boolean  @default(true) @map("round_to_whole_rupee")
+  taxPartAName       String   @default("CGST") @map("tax_part_a_name")
+  taxPartBName       String   @default("SGST") @map("tax_part_b_name")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
 
   zones          Zone[]
   users          User[]
@@ -68,7 +82,10 @@ model Outlet {
   orders         Order[]
   orderItems     OrderItem[]
   kots           Kot[]
+  bills          Bill[]
+  billSequences  BillSequence[]
   payments       Payment[]
+  refunds        Refund[]
   printJobs      PrintJob[]
   outboxEvents   OutboxEvent[]
   auditLogs      AuditLog[]
@@ -107,10 +124,11 @@ model User {
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 
-  outlet       Outlet     @relation(fields: [outletId], references: [id])
-  sessions     Session[]
-  auditLogs    AuditLog[]
-  openedOrders Order[]
+  outlet         Outlet     @relation(fields: [outletId], references: [id])
+  sessions       Session[]
+  auditLogs      AuditLog[]
+  openedOrders   Order[]
+  createdRefunds Refund[]
 
   @@unique([outletId, staffCode])
   @@index([outletId])
@@ -220,12 +238,17 @@ model Order {
   createdAt       DateTime    @default(now()) @map("created_at")
   updatedAt       DateTime    @updatedAt @map("updated_at")
 
+  discountType    DiscountType? @map("discount_type")
+  discountValue   Int           @default(0) @map("discount_value")
+  discountReason  String?       @map("discount_reason")
+
   outlet       Outlet      @relation(fields: [outletId], references: [id])
   zone         Zone        @relation(fields: [zoneId], references: [id])
   table        Table?      @relation(fields: [tableId], references: [id])
   openedByUser User        @relation(fields: [openedByUserId], references: [id])
   items        OrderItem[]
   kots         Kot[]
+  bill         Bill?
   payments     Payment[]
 
   @@unique([outletId, orderNumber])
@@ -278,21 +301,88 @@ model Kot {
   @@map("kots")
 }
 
+model Bill {
+  id                 String     @id @default(uuid()) @db.Uuid
+  outletId           String     @map("outlet_id") @db.Uuid
+  orderId            String     @unique @map("order_id") @db.Uuid
+  billNumber         String     @map("bill_number")
+  financialYear      String     @map("financial_year")
+  subtotalPaise      Int        @map("subtotal_paise")
+  discountPaise      Int        @map("discount_paise")
+  taxPaise           Int        @map("tax_paise")
+  roundingPaise      Int        @map("rounding_paise")
+  totalPaise         Int        @map("total_paise")
+  taxBreakup         Json       @map("tax_breakup")
+  status             BillStatus @default(open)
+  createdAt          DateTime   @default(now()) @map("created_at")
+  updatedAt          DateTime   @updatedAt @map("updated_at")
+
+  outlet   Outlet    @relation(fields: [outletId], references: [id])
+  order    Order     @relation(fields: [orderId], references: [id])
+  payments Payment[]
+  refunds  Refund[]
+
+  @@unique([outletId, billNumber])
+  @@index([outletId])
+  @@map("bills")
+}
+
+model BillSequence {
+  id            String   @id @default(uuid()) @db.Uuid
+  outletId      String   @map("outlet_id") @db.Uuid
+  financialYear String   @map("financial_year")
+  lastNumber    Int      @default(0) @map("last_number")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  outlet Outlet @relation(fields: [outletId], references: [id])
+
+  @@unique([outletId, financialYear])
+  @@index([outletId])
+  @@map("bill_sequences")
+}
+
 model Payment {
-  id          String        @id @default(uuid()) @db.Uuid
-  outletId    String        @map("outlet_id") @db.Uuid
-  orderId     String        @map("order_id") @db.Uuid
-  method      PaymentMethod
-  amountPaise Int           @map("amount_paise")
-  createdAt   DateTime      @default(now()) @map("created_at")
-  updatedAt   DateTime      @updatedAt @map("updated_at")
+  id                 String        @id @default(uuid()) @db.Uuid
+  outletId           String        @map("outlet_id") @db.Uuid
+  orderId            String        @map("order_id") @db.Uuid
+  billId             String        @map("bill_id") @db.Uuid
+  method             PaymentMethod
+  amountPaise        Int           @map("amount_paise")
+  reference          String?
+  confirmedManually  Boolean       @default(false) @map("confirmed_manually")
+  tenderedPaise      Int?          @map("tendered_paise")
+  changePaise        Int?          @map("change_paise")
+  createdAt          DateTime      @default(now()) @map("created_at")
+  updatedAt          DateTime      @updatedAt @map("updated_at")
 
   outlet Outlet @relation(fields: [outletId], references: [id])
   order  Order  @relation(fields: [orderId], references: [id])
+  bill   Bill   @relation(fields: [billId], references: [id])
 
   @@index([outletId])
   @@index([orderId])
+  @@index([billId])
   @@map("payments")
+}
+
+model Refund {
+  id               String   @id @default(uuid()) @db.Uuid
+  outletId         String   @map("outlet_id") @db.Uuid
+  billId           String   @map("bill_id") @db.Uuid
+  amountPaise      Int      @map("amount_paise")
+  reason           String
+  createdByUserId  String   @map("created_by_user_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  outlet    Outlet @relation(fields: [outletId], references: [id])
+  bill      Bill   @relation(fields: [billId], references: [id])
+  createdBy User   @relation(fields: [createdByUserId], references: [id])
+
+  @@index([outletId])
+  @@index([billId])
+  @@map("refunds")
 }
 
 model PrintJob {

@@ -95,3 +95,11 @@ export function requireOrderTaker(user: AuthUser | null): boolean {
     user?.role === "waiter"
   );
 }
+
+export function requireCashier(user: AuthUser | null): boolean {
+  return (
+    user?.role === "owner" ||
+    user?.role === "manager" ||
+    user?.role === "cashier"
+  );
+}

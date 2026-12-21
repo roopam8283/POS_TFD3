@@ -107,8 +107,21 @@ const MENU_ITEMS = [
 async function seed(): Promise<void> {
   const outlet = await prisma.outlet.upsert({
     where: { code: OUTLET_CODE },
-    update: { name: "Top Family Dhaba" },
-    create: { name: "Top Family Dhaba", code: OUTLET_CODE },
+    update: {
+      name: "Top Family Dhaba",
+      pricesIncludeTax: false,
+      roundToWholeRupee: true,
+      taxPartAName: "CGST",
+      taxPartBName: "SGST",
+    },
+    create: {
+      name: "Top Family Dhaba",
+      code: OUTLET_CODE,
+      pricesIncludeTax: false,
+      roundToWholeRupee: true,
+      taxPartAName: "CGST",
+      taxPartBName: "SGST",
+    },
   });
 
   const zones = new Map<string, string>();

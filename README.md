@@ -64,6 +64,8 @@ Logged-in reads: `GET /menu?zoneId=<zone id>`, `GET /zones`, `GET /tables`. Mana
 
 Orders: `POST /orders`, `GET /orders/:id`, `POST /orders/:id/items`, `POST /orders/:id/send`, `POST /orders/:id/serve`, `POST /orders/:id/cancel`, plus transfer, merge, and split.
 
+Billing: `POST /orders/:id/bill`, `POST /orders/:id/discount`, `POST /bills/:id/payments`, `POST /bills/:id/close`, `POST /bills/:id/refunds`. Print bill only queues a `print_jobs` row.
+
 ## Web
 
 ```bash
@@ -72,7 +74,7 @@ npm run dev:web
 
 Login page: [http://localhost:3000](http://localhost:3000)
 
-Tap a staff name and enter the PIN from the seed output. Managers and owners open menu management. Waiters and cashiers open the table map. Stall orders use [http://localhost:3000/stall](http://localhost:3000/stall). The web app proxies `/api/*` to the local API on port 3001.
+Tap a staff name and enter the PIN from the seed output. Managers and owners open menu management. Waiters and cashiers open the table map. Stall orders use [http://localhost:3000/stall](http://localhost:3000/stall). Generate a bill from the order screen. Cashiers take payment on the bill screen. The web app proxies `/api/*` to the local API on port 3001.
 
 ## Worker
 
@@ -88,4 +90,4 @@ The worker prints that it is idle.
 npm test
 ```
 
-Tests use `TEST_DATABASE_URL`, apply migrations on a clean database, run the seed twice, call `GET /health`, and cover PIN login, menu rules, order totals, state changes, transfer/merge/split, sold-out items, and outbox writes.
+Tests use `TEST_DATABASE_URL`, apply migrations on a clean database, run the seed twice, call `GET /health`, and cover PIN login, menu rules, orders, bill tax and rounding, split payments, bill numbers, locked bills, refunds, and outbox writes.

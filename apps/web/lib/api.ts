@@ -290,3 +290,104 @@ export function splitOrder(
     body: JSON.stringify({ itemIds }),
   });
 }
+
+export function canTakePayment(role: string): boolean {
+  return role === "owner" || role === "manager" || role === "cashier";
+}
+
+export type TaxBreakupLine = {
+  taxRateBps: number;
+  taxPaise: number;
+  partAName: string;
+  partAPaise: number;
+  partBName: string;
+  partBPaise: number;
+};
+
+export type BillView = {
+  id: string;
+  orderId: string;
+  billNumber: string;
+  status: string;
+  subtotalPaise: number;
+  discountPaise: number;
+  taxPaise: number;
+  roundingPaise: number;
+  totalPaise: number;
+  remainingPaise: number;
+  taxBreakup: TaxBreakupLine[];
+  items: Array<{
+    id: string;
+    itemName: string;
+    quantity: number;
+    unitPricePaise: number;
+    taxRateBps: number;
+  }>;
+  payments: Array<{
+    id: string;
+    method: string;
+    amountPaise: number;
+    reference: string | null;
+    tenderedPaise: number | null;
+    changePaise: number | null;
+  }>;
+  refunds: Array<{ id: string; amountPaise: number; reason: string }>;
+};
+
+export function generateBill(orderId: string): Promise<{ bill: BillView }> {
+  return apiRequest(`/orders/${orderId}/bill`, { method: "POST" });
+}
+
+export function fetchBill(id: string): Promise<{ bill: BillView }> {
+  return apiRequest(`/bills/${id}`);
+}
+
+export function applyDiscount(
+  orderId: string,
+  body: {
+    type: "flat" | "percent";
+    value: number;
+    reason: string;
+    managerPin: string;
+  },
+): Promise<{ ok: boolean; bill: BillView | null }> {
+  return apiRequest(`/orders/${orderId}/discount`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function addPayment(
+  billId: string,
+  body: {
+    method: "cash" | "upi" | "card";
+    amountPaise: number;
+    tenderedPaise?: number;
+    reference?: string;
+  },
+): Promise<{ bill: BillView }> {
+  return apiRequest(`/bills/${billId}/payments`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function closeBill(billId: string): Promise<{ bill: BillView }> {
+  return apiRequest(`/bills/${billId}/close`, { method: "POST" });
+}
+
+export function refundBill(
+  billId: string,
+  body: { amountPaise: number; reason: string; managerPin: string },
+): Promise<{ bill: BillView }> {
+  return apiRequest(`/bills/${billId}/refunds`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function printBill(
+  billId: string,
+): Promise<{ printJob: { id: string; status: string } }> {
+  return apiRequest(`/bills/${billId}/print`, { method: "POST" });
+}
