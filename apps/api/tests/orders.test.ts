@@ -364,22 +364,31 @@ describe("orders", () => {
     });
     expect(missingReason.statusCode).toBe(400);
 
+    const staffResponse = await app.inject({ method: "GET", url: "/auth/staff" });
+    const manager = (
+      staffResponse.json() as { staff: Array<{ id: string; role: string }> }
+    ).staff.find((row) => row.role === "manager");
     const reduced = await app.inject({
       method: "PATCH",
       url: `/orders/${orderId}/items/${itemId}`,
       headers: { authorization: `Bearer ${token}` },
-      payload: { quantity: 1, reason: "Guest changed mind" },
+      payload: {
+        quantity: 1,
+        reason: "Guest changed mind",
+        approverUserId: manager?.id,
+        managerPin: "1002",
+      },
     });
     expect(reduced.statusCode).toBe(200);
     const audit = await prisma.auditLog.findFirst({
-      where: { action: "order_sent_item_changed", entityId: itemId },
+      where: { action: "order_item_void", entityId: itemId },
     });
     expect(audit).not.toBeNull();
     expect(audit?.actorUserId).toBeTruthy();
     expect(audit?.detail).toMatchObject({
       reason: "Guest changed mind",
-      oldQuantity: 2,
-      newQuantity: 1,
+      oldValues: { quantity: 2 },
+      newValues: { quantity: 1 },
     });
   });
 });

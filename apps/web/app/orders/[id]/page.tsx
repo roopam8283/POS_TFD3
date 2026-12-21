@@ -17,10 +17,12 @@ import {
   splitOrder,
   transferOrder,
   updateOrderItem,
+  voidOrder,
   type MenuCategoryView,
   type OrderView,
   type FloorTable,
 } from "../../../lib/api";
+import { ApprovalPinPopup } from "../../../components/ApprovalPinPopup";
 import { paiseToRupees } from "../../../lib/money";
 import { clearSessionToken, getSessionToken } from "../../../lib/session";
 
@@ -34,6 +36,11 @@ export default function OrderPage() {
   const [reason, setReason] = useState("");
   const [splitIds, setSplitIds] = useState<string[]>([]);
   const [error, setError] = useState("");
+  const [pendingItem, setPendingItem] = useState<{
+    id: string;
+    quantity: number;
+  } | null>(null);
+  const [voidOpen, setVoidOpen] = useState(false);
 
   async function reload(orderId: string): Promise<OrderView> {
     const result = await fetchOrder(orderId);
@@ -208,6 +215,13 @@ export default function OrderPage() {
                     type="button"
                     className="min-h-12 min-w-12 rounded-lg bg-white text-xl shadow"
                     onClick={() => {
+                      if (item.sentToKitchen) {
+                        setPendingItem({
+                          id: item.id,
+                          quantity: item.quantity - 1,
+                        });
+                        return;
+                      }
                       void run(async () => {
                         const result = await updateOrderItem(order.id, item.id, {
                           quantity: item.quantity - 1,
@@ -265,6 +279,17 @@ export default function OrderPage() {
                 }}
               >
                 Cancel
+              </button>
+            ) : null}
+            {order.items.some((item) => item.sentToKitchen) &&
+            order.status !== "paid" &&
+            order.status !== "void" ? (
+              <button
+                type="button"
+                className="min-h-14 rounded-lg bg-red-700 text-lg text-white"
+                onClick={() => setVoidOpen(true)}
+              >
+                Void order
               </button>
             ) : null}
             <button
@@ -346,6 +371,40 @@ export default function OrderPage() {
           ) : null}
         </section>
       </div>
+      <ApprovalPinPopup
+        open={pendingItem !== null || voidOpen}
+        title="Manager approval"
+        onCancel={() => {
+          setPendingItem(null);
+          setVoidOpen(false);
+        }}
+        onApprove={(approved) => {
+          const item = pendingItem;
+          const shouldVoid = voidOpen;
+          setPendingItem(null);
+          setVoidOpen(false);
+          void run(async () => {
+            if (item) {
+              if (!reason) {
+                throw new Error("Enter a reason");
+              }
+              const result = await updateOrderItem(order.id, item.id, {
+                quantity: item.quantity,
+                reason,
+                ...approved,
+              });
+              setOrder(result.order);
+            }
+            if (shouldVoid) {
+              if (!reason) {
+                throw new Error("Enter a reason");
+              }
+              await voidOrder(order.id, { reason, ...approved });
+              router.push(order.tableId ? "/tables" : "/stall");
+            }
+          });
+        }}
+      />
     </main>
   );
 }

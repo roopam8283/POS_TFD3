@@ -10,10 +10,13 @@ import {
   closeBill,
   fetchBill,
   fetchMe,
+  openCashDrawer,
   printBill,
   refundBill,
+  reprintBill,
   type BillView,
 } from "../../../lib/api";
+import { ApprovalPinPopup } from "../../../components/ApprovalPinPopup";
 import { paiseToRupees, rupeesToPaise } from "../../../lib/money";
 import { clearSessionToken, getSessionToken } from "../../../lib/session";
 
@@ -26,13 +29,15 @@ export default function BillPage() {
   const [discountType, setDiscountType] = useState<"flat" | "percent">("flat");
   const [discountValue, setDiscountValue] = useState("");
   const [discountReason, setDiscountReason] = useState("");
-  const [managerPin, setManagerPin] = useState("");
   const [payAmount, setPayAmount] = useState("");
   const [tendered, setTendered] = useState("");
   const [reference, setReference] = useState("");
   const [refundAmount, setRefundAmount] = useState("");
   const [refundReason, setRefundReason] = useState("");
   const [changePaise, setChangePaise] = useState<number | null>(null);
+  const [approval, setApproval] = useState<
+    "discount" | "refund" | "reprint" | "drawer" | null
+  >(null);
 
   async function reload(): Promise<void> {
     const result = await fetchBill(params.id);
@@ -169,37 +174,10 @@ export default function BillPage() {
             value={discountReason}
             onChange={(event) => setDiscountReason(event.target.value)}
           />
-          <input
-            className="mb-2 min-h-12 w-full rounded-lg border px-3 text-lg"
-            placeholder="Manager PIN"
-            value={managerPin}
-            onChange={(event) => setManagerPin(event.target.value)}
-          />
           <button
             type="button"
             className="min-h-14 w-full rounded-lg bg-stone-900 text-lg text-white"
-            onClick={() => {
-              void run(async () => {
-                const value =
-                  discountType === "flat"
-                    ? rupeesToPaise(discountValue)
-                    : Number(discountValue);
-                if (value === null || Number.isNaN(value)) {
-                  throw new Error("Enter a valid discount");
-                }
-                const result = await applyDiscount(bill.orderId, {
-                  type: discountType,
-                  value,
-                  reason: discountReason,
-                  managerPin,
-                });
-                if (result.bill) {
-                  setBill(result.bill);
-                } else {
-                  await reload();
-                }
-              });
-            }}
+            onClick={() => setApproval("discount")}
           >
             Apply discount
           </button>
@@ -314,29 +292,10 @@ export default function BillPage() {
             value={refundReason}
             onChange={(event) => setRefundReason(event.target.value)}
           />
-          <input
-            className="mb-2 min-h-12 w-full rounded-lg border px-3 text-lg"
-            placeholder="Manager PIN"
-            value={managerPin}
-            onChange={(event) => setManagerPin(event.target.value)}
-          />
           <button
             type="button"
             className="min-h-14 w-full rounded-lg bg-stone-900 text-lg text-white"
-            onClick={() => {
-              void run(async () => {
-                const amountPaise = rupeesToPaise(refundAmount);
-                if (amountPaise === null) {
-                  throw new Error("Enter a valid refund amount");
-                }
-                const result = await refundBill(bill.id, {
-                  amountPaise,
-                  reason: refundReason,
-                  managerPin,
-                });
-                setBill(result.bill);
-              });
-            }}
+            onClick={() => setApproval("refund")}
           >
             Record refund
           </button>
@@ -345,7 +304,7 @@ export default function BillPage() {
 
       <button
         type="button"
-        className="min-h-14 w-full rounded-lg bg-white text-lg shadow"
+        className="mb-2 min-h-14 w-full rounded-lg bg-white text-lg shadow"
         onClick={() => {
           void run(async () => {
             await printBill(bill.id);
@@ -354,6 +313,80 @@ export default function BillPage() {
       >
         Print bill
       </button>
+      {paid ? (
+        <button
+          type="button"
+          className="mb-2 min-h-14 w-full rounded-lg bg-white text-lg shadow"
+          onClick={() => setApproval("reprint")}
+        >
+          Reprint paid bill
+        </button>
+      ) : null}
+      {cashier ? (
+        <button
+          type="button"
+          className="min-h-14 w-full rounded-lg bg-white text-lg shadow"
+          onClick={() => setApproval("drawer")}
+        >
+          Open cash drawer
+        </button>
+      ) : null}
+      <ApprovalPinPopup
+        open={approval !== null}
+        title="Manager approval"
+        onCancel={() => setApproval(null)}
+        onApprove={(approved) => {
+          const action = approval;
+          setApproval(null);
+          void run(async () => {
+            if (action === "discount") {
+              const value =
+                discountType === "flat"
+                  ? rupeesToPaise(discountValue)
+                  : Number(discountValue);
+              if (value === null || Number.isNaN(value)) {
+                throw new Error("Enter a valid discount");
+              }
+              const result = await applyDiscount(bill.orderId, {
+                type: discountType,
+                value,
+                reason: discountReason,
+                ...approved,
+              });
+              if (result.bill) {
+                setBill(result.bill);
+              } else {
+                await reload();
+              }
+            }
+            if (action === "refund") {
+              const amountPaise = rupeesToPaise(refundAmount);
+              if (amountPaise === null) {
+                throw new Error("Enter a valid refund amount");
+              }
+              const result = await refundBill(bill.id, {
+                amountPaise,
+                method: "cash",
+                reason: refundReason,
+                ...approved,
+              });
+              setBill(result.bill);
+            }
+            if (action === "reprint") {
+              await reprintBill(bill.id, {
+                reason: "Paid bill reprint",
+                ...approved,
+              });
+            }
+            if (action === "drawer") {
+              await openCashDrawer({
+                reason: "Manual cash drawer open",
+                ...approved,
+              });
+            }
+          });
+        }}
+      />
     </main>
   );
 }

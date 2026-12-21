@@ -66,6 +66,8 @@ Orders: `POST /orders`, `GET /orders/:id`, `POST /orders/:id/items`, `POST /orde
 
 Billing: `POST /orders/:id/bill`, `POST /orders/:id/discount`, `POST /bills/:id/payments`, `POST /bills/:id/close`, `POST /bills/:id/refunds`. Print bill only queues a `print_jobs` row.
 
+Approvals need `{ "approverUserId": "<manager id>", "managerPin": "1002" }`. Shifts: `POST /shifts/open`, `GET /shifts/current`, `POST /shifts/:id/close`. Day-end: `GET /day-end`, `POST /day-end/close`, `POST /day-end/print`. Audit: `GET /audit-log`.
+
 ## Web
 
 ```bash
@@ -74,7 +76,7 @@ npm run dev:web
 
 Login page: [http://localhost:3000](http://localhost:3000)
 
-Tap a staff name and enter the PIN from the seed output. Managers and owners open menu management. Waiters and cashiers open the table map. Stall orders use [http://localhost:3000/stall](http://localhost:3000/stall). Generate a bill from the order screen. Cashiers take payment on the bill screen. The web app proxies `/api/*` to the local API on port 3001.
+Tap a staff name and enter the PIN from the seed output. Managers and owners open menu management. Waiters and cashiers open the table map. Stall orders use [http://localhost:3000/stall](http://localhost:3000/stall). Generate a bill from the order screen. Cashiers take payment on the bill screen after opening a shift at [http://localhost:3000/shift](http://localhost:3000/shift). Managers close the day at [http://localhost:3000/manager/day-end](http://localhost:3000/manager/day-end) and view the audit log at [http://localhost:3000/manager/audit](http://localhost:3000/manager/audit). The web app proxies `/api/*` to the local API on port 3001.
 
 ## Worker
 
@@ -90,4 +92,4 @@ The worker prints that it is idle.
 npm test
 ```
 
-Tests use `TEST_DATABASE_URL`, apply migrations on a clean database, run the seed twice, call `GET /health`, and cover PIN login, menu rules, orders, bill tax and rounding, split payments, bill numbers, locked bills, refunds, and outbox writes.
+Tests use `TEST_DATABASE_URL`, apply migrations on a clean database, run the seed twice, call `GET /health`, and cover PIN login, menu rules, orders, billing, manager approvals, shifts, and day-end close.

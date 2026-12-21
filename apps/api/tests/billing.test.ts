@@ -39,20 +39,42 @@ describe("billing", () => {
     await prisma.$disconnect();
   });
 
-  async function login(role: string, pin: string): Promise<string> {
+  async function staffId(role: string): Promise<string> {
     const staffResponse = await app.inject({ method: "GET", url: "/auth/staff" });
     const staff = (staffResponse.json() as { staff: StaffMember[] }).staff;
     const member = staff.find((row) => row.role === role);
     if (!member) {
       throw new Error(`Missing staff role ${role}`);
     }
+    return member.id;
+  }
+
+  async function login(role: string, pin: string): Promise<string> {
     const response = await app.inject({
       method: "POST",
       url: "/auth/login",
-      payload: { userId: member.id, pin },
+      payload: { userId: await staffId(role), pin },
     });
     expect(response.statusCode).toBe(200);
     return (response.json() as { token: string }).token;
+  }
+
+  async function openShift(token: string): Promise<void> {
+    const current = await app.inject({
+      method: "GET",
+      url: "/shifts/current",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    if ((current.json() as { shift: { id: string } | null }).shift) {
+      return;
+    }
+    const opened = await app.inject({
+      method: "POST",
+      url: "/shifts/open",
+      headers: { authorization: `Bearer ${token}` },
+      payload: { openingCashPaise: 100000 },
+    });
+    expect(opened.statusCode).toBe(201);
   }
 
   async function billedStallOrder(token: string) {
@@ -87,6 +109,7 @@ describe("billing", () => {
   it("rejects split payments that do not equal the total and accepts an exact mix", async () => {
     const waiter = await login("waiter", "1004");
     const cashier = await login("cashier", "1003");
+    await openShift(cashier);
     const { bill } = await billedStallOrder(waiter);
 
     const waiterPay = await app.inject({
@@ -129,6 +152,7 @@ describe("billing", () => {
   it("returns cash change from tendered amount", async () => {
     const waiter = await login("waiter", "1004");
     const cashier = await login("cashier", "1003");
+    await openShift(cashier);
     const { bill } = await billedStallOrder(waiter);
     const paid = await app.inject({
       method: "POST",
@@ -210,6 +234,7 @@ describe("billing", () => {
   it("requires a manager PIN for refunds", async () => {
     const waiter = await login("waiter", "1004");
     const cashier = await login("cashier", "1003");
+    await openShift(cashier);
     const { bill } = await billedStallOrder(waiter);
     await app.inject({
       method: "POST",
@@ -227,7 +252,12 @@ describe("billing", () => {
       method: "POST",
       url: `/bills/${bill.id}/refunds`,
       headers: { authorization: `Bearer ${cashier}` },
-      payload: { amountPaise: 100, reason: "Wrong item", managerPin: "1003" },
+      payload: {
+        amountPaise: 100,
+        reason: "Wrong item",
+        approverUserId: await staffId("cashier"),
+        managerPin: "1003",
+      },
     });
     expect(denied.statusCode).toBe(403);
 
@@ -235,7 +265,12 @@ describe("billing", () => {
       method: "POST",
       url: `/bills/${bill.id}/refunds`,
       headers: { authorization: `Bearer ${cashier}` },
-      payload: { amountPaise: 100, reason: "Wrong item", managerPin: "1002" },
+      payload: {
+        amountPaise: 100,
+        reason: "Wrong item",
+        approverUserId: await staffId("manager"),
+        managerPin: "1002",
+      },
     });
     expect(allowed.statusCode).toBe(200);
   });
@@ -243,6 +278,7 @@ describe("billing", () => {
   it("writes bill and payment outbox events in the same flow", async () => {
     const waiter = await login("waiter", "1004");
     const cashier = await login("cashier", "1003");
+    await openShift(cashier);
     const { bill } = await billedStallOrder(waiter);
     await app.inject({
       method: "POST",
