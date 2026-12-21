@@ -26,6 +26,17 @@ const ZONES = [
   { name: "Rooms", code: "rooms" },
 ];
 
+const TABLES: Array<{ zone: string; name: string }> = [
+  { zone: "ground_dining", name: "T1" },
+  { zone: "ground_dining", name: "T2" },
+  { zone: "ground_dining", name: "T3" },
+  { zone: "ground_dining", name: "T4" },
+  { zone: "outdoor_stall", name: "Counter" },
+  { zone: "banquet", name: "Hall" },
+  { zone: "rooms", name: "201" },
+  { zone: "rooms", name: "202" },
+];
+
 const CATEGORIES = [
   { name: "Main course", sortOrder: 1 },
   { name: "Breads", sortOrder: 2 },
@@ -40,6 +51,7 @@ const MENU_ITEMS = [
     pricePaise: 18000,
     taxRateBps: 500,
     kitchenStation: "main_kitchen",
+    zones: ["ground_dining", "banquet", "rooms"],
   },
   {
     name: "Butter Chicken",
@@ -47,6 +59,7 @@ const MENU_ITEMS = [
     pricePaise: 32000,
     taxRateBps: 500,
     kitchenStation: "main_kitchen",
+    zones: ["ground_dining", "banquet", "rooms"],
   },
   {
     name: "Tandoori Roti",
@@ -54,6 +67,7 @@ const MENU_ITEMS = [
     pricePaise: 2500,
     taxRateBps: 500,
     kitchenStation: "main_kitchen",
+    zones: ["ground_dining", "banquet", "rooms"],
   },
   {
     name: "Masala Chai",
@@ -61,6 +75,7 @@ const MENU_ITEMS = [
     pricePaise: 2000,
     taxRateBps: 500,
     kitchenStation: "chaat",
+    zones: ["outdoor_stall"],
   },
   {
     name: "Samosa",
@@ -68,6 +83,7 @@ const MENU_ITEMS = [
     pricePaise: 3000,
     taxRateBps: 500,
     kitchenStation: "chaat",
+    zones: ["outdoor_stall"],
   },
   {
     name: "Golgappa",
@@ -75,6 +91,7 @@ const MENU_ITEMS = [
     pricePaise: 4000,
     taxRateBps: 500,
     kitchenStation: "chaat",
+    zones: ["outdoor_stall"],
   },
   {
     name: "Veg Banquet Plate",
@@ -82,6 +99,7 @@ const MENU_ITEMS = [
     pricePaise: 45000,
     taxRateBps: 500,
     kitchenStation: "banquet_prep",
+    zones: ["banquet"],
   },
 ];
 
@@ -93,11 +111,31 @@ async function seed(): Promise<void> {
     create: { name: "Top Family Dhaba", code: OUTLET_CODE },
   });
 
+  const zones = new Map<string, string>();
   for (const zone of ZONES) {
-    await prisma.zone.upsert({
+    const row = await prisma.zone.upsert({
       where: { outletId_code: { outletId: outlet.id, code: zone.code } },
       update: { name: zone.name },
       create: { outletId: outlet.id, name: zone.name, code: zone.code },
+    });
+    zones.set(zone.code, row.id);
+  }
+
+  for (const table of TABLES) {
+    const zoneId = zones.get(table.zone);
+    if (!zoneId) {
+      throw new Error(`Missing zone ${table.zone}`);
+    }
+    await prisma.table.upsert({
+      where: {
+        outletId_zoneId_name: {
+          outletId: outlet.id,
+          zoneId,
+          name: table.name,
+        },
+      },
+      update: {},
+      create: { outletId: outlet.id, zoneId, name: table.name },
     });
   }
 
@@ -105,7 +143,7 @@ async function seed(): Promise<void> {
   for (const category of CATEGORIES) {
     const row = await prisma.menuCategory.upsert({
       where: { outletId_name: { outletId: outlet.id, name: category.name } },
-      update: { sortOrder: category.sortOrder },
+      update: { sortOrder: category.sortOrder, isActive: true },
       create: {
         outletId: outlet.id,
         name: category.name,
@@ -120,7 +158,7 @@ async function seed(): Promise<void> {
     if (!categoryId) {
       throw new Error(`Missing category ${item.category}`);
     }
-    await prisma.menuItem.upsert({
+    const row = await prisma.menuItem.upsert({
       where: { outletId_name: { outletId: outlet.id, name: item.name } },
       update: {
         categoryId,
@@ -128,6 +166,7 @@ async function seed(): Promise<void> {
         taxRateBps: item.taxRateBps,
         kitchenStation: item.kitchenStation,
         isActive: true,
+        isSoldOut: false,
       },
       create: {
         outletId: outlet.id,
@@ -138,6 +177,24 @@ async function seed(): Promise<void> {
         kitchenStation: item.kitchenStation,
       },
     });
+
+    for (const zoneCode of item.zones) {
+      const zoneId = zones.get(zoneCode);
+      if (!zoneId) {
+        throw new Error(`Missing zone ${zoneCode}`);
+      }
+      await prisma.menuItemZone.upsert({
+        where: {
+          menuItemId_zoneId: { menuItemId: row.id, zoneId },
+        },
+        update: {},
+        create: {
+          outletId: outlet.id,
+          menuItemId: row.id,
+          zoneId,
+        },
+      });
+    }
   }
 
   for (const user of TEST_USERS) {

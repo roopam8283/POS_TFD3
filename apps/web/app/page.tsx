@@ -1,27 +1,27 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   fetchMe,
   fetchStaff,
+  isManagerRole,
   login,
-  logout,
-  type AuthUser,
   type StaffMember,
 } from "../lib/api";
-import {
-  clearSessionToken,
-  getSessionToken,
-  setSessionToken,
-} from "../lib/session";
+import { getSessionToken, setSessionToken } from "../lib/session";
 
 const PIN_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "⌫"];
 
+function homeForRole(role: string): string {
+  return isManagerRole(role) ? "/manager/menu" : "/menu";
+}
+
 export default function HomePage() {
+  const router = useRouter();
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [selected, setSelected] = useState<StaffMember | null>(null);
   const [pin, setPin] = useState("");
-  const [user, setUser] = useState<AuthUser | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -30,13 +30,12 @@ export default function HomePage() {
       try {
         if (getSessionToken()) {
           const me = await fetchMe();
-          setUser(me.user);
+          router.replace(homeForRole(me.user.role));
           return;
         }
         const list = await fetchStaff();
         setStaff(list.staff);
       } catch {
-        clearSessionToken();
         try {
           const list = await fetchStaff();
           setStaff(list.staff);
@@ -49,7 +48,7 @@ export default function HomePage() {
     }
 
     void boot();
-  }, []);
+  }, [router]);
 
   async function handleLogin(): Promise<void> {
     if (!selected) {
@@ -59,29 +58,13 @@ export default function HomePage() {
     try {
       const result = await login(selected.id, pin);
       setSessionToken(result.token);
-      setUser(result.user);
-      setPin("");
-      setSelected(null);
+      router.replace(homeForRole(result.user.role));
     } catch (loginError) {
       setPin("");
       setError(
         loginError instanceof Error ? loginError.message : "Login failed",
       );
     }
-  }
-
-  async function handleLogout(): Promise<void> {
-    try {
-      await logout();
-    } catch {
-      // Local logout still proceeds if the server session is already gone.
-    }
-    clearSessionToken();
-    setUser(null);
-    setSelected(null);
-    setPin("");
-    const list = await fetchStaff();
-    setStaff(list.staff);
   }
 
   function pressKey(key: string): void {
@@ -101,27 +84,6 @@ export default function HomePage() {
     return (
       <main className="flex min-h-screen items-center justify-center bg-stone-100 p-6">
         <p className="text-xl">Loading…</p>
-      </main>
-    );
-  }
-
-  if (user) {
-    return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-stone-100 p-6">
-        <h1 className="text-3xl font-semibold">Top Family Dhaba POS</h1>
-        <p className="text-2xl">{user.name}</p>
-        <p className="text-lg uppercase tracking-wide text-stone-600">
-          {user.role.replace("_", " ")}
-        </p>
-        <button
-          type="button"
-          className="min-h-16 min-w-48 rounded-lg bg-stone-900 px-8 text-xl text-white"
-          onClick={() => {
-            void handleLogout();
-          }}
-        >
-          Logout
-        </button>
       </main>
     );
   }

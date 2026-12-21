@@ -13,6 +13,7 @@ const EXPECTED_TABLES = [
   "sessions",
   "menu_categories",
   "menu_items",
+  "menu_item_zones",
   "tables",
   "orders",
   "order_items",

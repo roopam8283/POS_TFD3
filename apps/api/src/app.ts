@@ -1,10 +1,12 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import { registerAuth } from "./plugins/auth.js";
 import { registerAuthRoutes } from "./routes/auth.js";
+import { registerFloorRoutes } from "./routes/floor.js";
+import { registerMenuRoutes } from "./routes/menu.js";
 import { registerUserRoutes } from "./routes/users.js";
 import type { AppDeps } from "./types.js";
 
-/** Build the Fastify app with health, PIN login, and session routes. */
+/** Build the Fastify app with health, PIN login, menu, and floor routes. */
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
 
@@ -15,6 +17,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerAuth(app, deps.prisma);
   await registerAuthRoutes(app, deps);
   await registerUserRoutes(app, deps);
+  await registerMenuRoutes(app, deps);
+  await registerFloorRoutes(app, deps);
 
   return app;
 }

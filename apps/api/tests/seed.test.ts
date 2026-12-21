@@ -33,6 +33,8 @@ describe("seed", () => {
       users: await prisma.user.count(),
       categories: await prisma.menuCategory.count(),
       items: await prisma.menuItem.count(),
+      tables: await prisma.table.count(),
+      itemZones: await prisma.menuItemZone.count(),
     };
 
     runSeed(TEST_DATABASE_URL);
@@ -42,11 +44,15 @@ describe("seed", () => {
     expect(await prisma.user.count()).toBe(countsAfterFirst.users);
     expect(await prisma.menuCategory.count()).toBe(countsAfterFirst.categories);
     expect(await prisma.menuItem.count()).toBe(countsAfterFirst.items);
+    expect(await prisma.table.count()).toBe(countsAfterFirst.tables);
+    expect(await prisma.menuItemZone.count()).toBe(countsAfterFirst.itemZones);
 
     expect(countsAfterFirst.outlets).toBe(1);
     expect(countsAfterFirst.zones).toBe(4);
     expect(countsAfterFirst.users).toBe(6);
     expect(countsAfterFirst.items).toBeGreaterThan(0);
+    expect(countsAfterFirst.tables).toBeGreaterThan(0);
+    expect(countsAfterFirst.itemZones).toBeGreaterThan(0);
 
     const owner = await prisma.user.findFirst({ where: { role: "owner" } });
     expect(owner).not.toBeNull();

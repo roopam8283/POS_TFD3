@@ -63,6 +63,7 @@ model Outlet {
   sessions       Session[]
   menuCategories MenuCategory[]
   menuItems      MenuItem[]
+  menuItemZones  MenuItemZone[]
   tables         Table[]
   orders         Order[]
   orderItems     OrderItem[]
@@ -83,9 +84,10 @@ model Zone {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  outlet Outlet  @relation(fields: [outletId], references: [id])
-  tables Table[]
-  orders Order[]
+  outlet    Outlet         @relation(fields: [outletId], references: [id])
+  tables    Table[]
+  orders    Order[]
+  menuItems MenuItemZone[]
 
   @@unique([outletId, code])
   @@index([outletId])
@@ -136,6 +138,7 @@ model MenuCategory {
   outletId  String   @map("outlet_id") @db.Uuid
   name      String
   sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -156,16 +159,36 @@ model MenuItem {
   taxRateBps     Int      @map("tax_rate_bps")
   kitchenStation String   @map("kitchen_station")
   isActive       Boolean  @default(true) @map("is_active")
+  isSoldOut      Boolean  @default(false) @map("is_sold_out")
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
-  outlet     Outlet       @relation(fields: [outletId], references: [id])
-  category   MenuCategory @relation(fields: [categoryId], references: [id])
+  outlet     Outlet         @relation(fields: [outletId], references: [id])
+  category   MenuCategory   @relation(fields: [categoryId], references: [id])
   orderItems OrderItem[]
+  zones      MenuItemZone[]
 
   @@unique([outletId, name])
   @@index([outletId])
   @@map("menu_items")
+}
+
+model MenuItemZone {
+  id         String   @id @default(uuid()) @db.Uuid
+  outletId   String   @map("outlet_id") @db.Uuid
+  menuItemId String   @map("menu_item_id") @db.Uuid
+  zoneId     String   @map("zone_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  outlet   Outlet   @relation(fields: [outletId], references: [id])
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id])
+  zone     Zone     @relation(fields: [zoneId], references: [id])
+
+  @@unique([menuItemId, zoneId])
+  @@index([outletId])
+  @@index([zoneId])
+  @@map("menu_item_zones")
 }
 
 model Table {
