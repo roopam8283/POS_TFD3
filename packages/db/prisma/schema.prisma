@@ -45,6 +45,11 @@ enum PrintJobStatus {
   failed
 }
 
+enum PrinterConnection {
+  network
+  usb
+}
+
 enum OutboxStatus {
   pending
   published
@@ -65,6 +70,7 @@ model Outlet {
   id                 String   @id @default(uuid()) @db.Uuid
   name               String
   code               String   @unique
+  address            String   @default("")
   pricesIncludeTax   Boolean  @default(false) @map("prices_include_tax")
   roundToWholeRupee  Boolean  @default(true) @map("round_to_whole_rupee")
   taxPartAName       String   @default("CGST") @map("tax_part_a_name")
@@ -86,6 +92,7 @@ model Outlet {
   billSequences  BillSequence[]
   payments       Payment[]
   refunds        Refund[]
+  printers       Printer[]
   printJobs      PrintJob[]
   outboxEvents   OutboxEvent[]
   auditLogs      AuditLog[]
@@ -385,21 +392,48 @@ model Refund {
   @@map("refunds")
 }
 
+model Printer {
+  id             String             @id @default(uuid()) @db.Uuid
+  outletId       String             @map("outlet_id") @db.Uuid
+  name           String
+  station        String
+  connectionType PrinterConnection  @map("connection_type")
+  ipAddress      String?            @map("ip_address")
+  port           Int                @default(9100)
+  paperWidthMm   Int                @default(80) @map("paper_width_mm")
+  isActive       Boolean            @default(true) @map("is_active")
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+
+  outlet    Outlet     @relation(fields: [outletId], references: [id])
+  printJobs PrintJob[]
+
+  @@unique([outletId, station])
+  @@index([outletId])
+  @@map("printers")
+}
+
 model PrintJob {
   id            String         @id @default(uuid()) @db.Uuid
   outletId      String         @map("outlet_id") @db.Uuid
+  printerId     String?        @map("printer_id") @db.Uuid
   jobType       String         @map("job_type")
   payload       Json
+  renderedText  String         @default("") @map("rendered_text")
   status        PrintJobStatus @default(queued)
   attempts      Int            @default(0)
+  lastError     String?        @map("last_error")
   printerTarget String?        @map("printer_target")
   isDuplicate   Boolean        @default(false) @map("is_duplicate")
+  openDrawer    Boolean        @default(false) @map("open_drawer")
   createdAt     DateTime       @default(now()) @map("created_at")
   updatedAt     DateTime       @updatedAt @map("updated_at")
 
-  outlet Outlet @relation(fields: [outletId], references: [id])
+  outlet  Outlet   @relation(fields: [outletId], references: [id])
+  printer Printer? @relation(fields: [printerId], references: [id])
 
   @@index([outletId])
+  @@index([printerId])
   @@map("print_jobs")
 }
 

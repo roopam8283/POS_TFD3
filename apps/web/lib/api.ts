@@ -391,3 +391,34 @@ export function printBill(
 ): Promise<{ printJob: { id: string; status: string } }> {
   return apiRequest(`/bills/${billId}/print`, { method: "POST" });
 }
+
+export type PrintJobView = {
+  id: string;
+  jobType: string;
+  status: string;
+  attempts: number;
+  lastError: string | null;
+  isDuplicate: boolean;
+  printerName: string | null;
+  station: string | null;
+  createdAt: string;
+};
+
+export function fetchPrintJobs(): Promise<{ jobs: PrintJobView[] }> {
+  return apiRequest("/print-jobs");
+}
+
+export function fetchFailedPrintCount(): Promise<{ failedCount: number }> {
+  return apiRequest("/print-jobs/failed-count");
+}
+
+export function retryPrintJob(id: string): Promise<{ job: PrintJobView }> {
+  return apiRequest(`/print-jobs/${id}/retry`, { method: "POST" });
+}
+
+export function reprintPrintJob(id: string): Promise<{ job: PrintJobView }> {
+  return apiRequest(`/print-jobs/${id}/reprint`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}

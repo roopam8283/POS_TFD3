@@ -7,6 +7,7 @@ import {
   createOrder,
   fetchMe,
   fetchTables,
+  fetchFailedPrintCount,
   fetchZones,
   isManagerRole,
   logout,
@@ -23,6 +24,7 @@ export default function TablesPage() {
   const [zoneId, setZoneId] = useState("");
   const [tables, setTables] = useState<FloorTable[]>([]);
   const [error, setError] = useState("");
+  const [failedPrints, setFailedPrints] = useState(0);
 
   useEffect(() => {
     async function boot(): Promise<void> {
@@ -41,6 +43,8 @@ export default function TablesPage() {
         setZones(zoneList.zones);
         const first = zoneList.zones.find((zone) => zone.code === "ground_dining");
         setZoneId(first?.id ?? zoneList.zones[0]?.id ?? "");
+        const failed = await fetchFailedPrintCount();
+        setFailedPrints(failed.failedCount);
       } catch {
         clearSessionToken();
         router.replace("/");
@@ -157,6 +161,11 @@ export default function TablesPage() {
         ))}
       </div>
 
+      {failedPrints > 0 ? (
+        <p className="mb-4 rounded-lg bg-red-700 p-4 text-lg text-white">
+          {failedPrints} print job{failedPrints === 1 ? "" : "s"} failed
+        </p>
+      ) : null}
       {error ? <p className="mb-4 text-lg text-red-700">{error}</p> : null}
       {selectedZone ? (
         <p className="mb-4 text-lg text-stone-600">{selectedZone.name}</p>

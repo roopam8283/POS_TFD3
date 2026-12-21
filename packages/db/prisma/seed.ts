@@ -109,6 +109,7 @@ async function seed(): Promise<void> {
     where: { code: OUTLET_CODE },
     update: {
       name: "Top Family Dhaba",
+      address: "Haryana, India",
       pricesIncludeTax: false,
       roundToWholeRupee: true,
       taxPartAName: "CGST",
@@ -117,6 +118,7 @@ async function seed(): Promise<void> {
     create: {
       name: "Top Family Dhaba",
       code: OUTLET_CODE,
+      address: "Haryana, India",
       pricesIncludeTax: false,
       roundToWholeRupee: true,
       taxPartAName: "CGST",
@@ -208,6 +210,31 @@ async function seed(): Promise<void> {
         },
       });
     }
+  }
+
+  const PRINTERS = [
+    { name: "Kitchen printer", station: "main_kitchen" },
+    { name: "Stall printer", station: "chaat" },
+    { name: "Counter bill printer", station: "counter" },
+    { name: "Banquet printer", station: "banquet_prep" },
+  ];
+
+  for (const printer of PRINTERS) {
+    await prisma.printer.upsert({
+      where: {
+        outletId_station: { outletId: outlet.id, station: printer.station },
+      },
+      update: { name: printer.name, isActive: true },
+      create: {
+        outletId: outlet.id,
+        name: printer.name,
+        station: printer.station,
+        connectionType: "network",
+        ipAddress: "127.0.0.1",
+        port: 9100,
+        paperWidthMm: 80,
+      },
+    });
   }
 
   for (const user of TEST_USERS) {

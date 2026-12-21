@@ -9,6 +9,7 @@ import {
   canTakePayment,
   closeBill,
   fetchBill,
+  fetchFailedPrintCount,
   fetchMe,
   printBill,
   refundBill,
@@ -33,6 +34,7 @@ export default function BillPage() {
   const [refundAmount, setRefundAmount] = useState("");
   const [refundReason, setRefundReason] = useState("");
   const [changePaise, setChangePaise] = useState<number | null>(null);
+  const [failedPrints, setFailedPrints] = useState(0);
 
   async function reload(): Promise<void> {
     const result = await fetchBill(params.id);
@@ -53,6 +55,8 @@ export default function BillPage() {
         }
         setRole(me.user.role);
         await reload();
+        const failed = await fetchFailedPrintCount();
+        setFailedPrints(failed.failedCount);
       } catch {
         clearSessionToken();
         router.replace("/");
@@ -100,6 +104,11 @@ export default function BillPage() {
         </button>
       </div>
 
+      {failedPrints > 0 ? (
+        <p className="mb-4 rounded-lg bg-red-700 p-4 text-lg text-white">
+          {failedPrints} print job{failedPrints === 1 ? "" : "s"} failed
+        </p>
+      ) : null}
       {error ? <p className="mb-4 text-lg text-red-700">{error}</p> : null}
 
       <section className="mb-4 rounded-lg bg-white p-4 shadow">

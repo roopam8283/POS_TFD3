@@ -2,7 +2,8 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import type { Order, OrderItem, Prisma } from "@pos/db";
 import { z } from "zod";
 import type { AppDeps, AuthUser } from "../types.js";
-import { requireOrderTaker } from "../plugins/auth.js";
+import { requireKotSender, requireOrderTaker } from "../plugins/auth.js";
+import { enqueueKotJobs } from "../print/enqueue.js";
 import {
   OrderRuleError,
   assertEditable,
@@ -578,10 +579,11 @@ export async function registerOrderRoutes(
     "/orders/:id/send",
     { preHandler: [app.authenticate] },
     async (request, reply) => {
-      const user = await requireOrdersRole(request.authUser, reply);
-      if (!user) {
-        return;
+      const actor = request.authUser;
+      if (!requireKotSender(actor) || !actor) {
+        return reply.code(403).send({ error: "Forbidden" });
       }
+      const user = actor;
       const params = idParamsSchema.safeParse(request.params);
       if (!params.success) {
         return reply.code(400).send({ error: "Invalid order id" });
@@ -606,6 +608,28 @@ export async function registerOrderRoutes(
             where: { id: { in: unsent.map((item) => item.id) } },
             data: { sentToKitchen: true },
           });
+
+          const zone = await tx.zone.findUniqueOrThrow({
+            where: { id: current.zoneId },
+          });
+          const table = current.tableId
+            ? await tx.table.findUnique({ where: { id: current.tableId } })
+            : null;
+          await enqueueKotJobs(tx, {
+            outletId: user.outletId,
+            orderId: current.id,
+            orderNumber: current.orderNumber,
+            tableOrToken: table ? `Table ${table.name}` : `Token ${current.orderNumber}`,
+            staffName: user.name,
+            zoneCode: zone.code,
+            items: unsent.map((item) => ({
+              quantity: item.quantity,
+              itemName: item.itemName,
+              note: item.note,
+              menuItemId: item.menuItemId,
+            })),
+          });
+
           await writeOutbox(tx, user.outletId, "order.sent", {
             orderId: current.id,
             itemIds: unsent.map((item) => item.id),
