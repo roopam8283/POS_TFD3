@@ -107,9 +107,10 @@ model User {
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 
-  outlet    Outlet     @relation(fields: [outletId], references: [id])
-  sessions  Session[]
-  auditLogs AuditLog[]
+  outlet       Outlet     @relation(fields: [outletId], references: [id])
+  sessions     Session[]
+  auditLogs    AuditLog[]
+  openedOrders Order[]
 
   @@unique([outletId, staffCode])
   @@index([outletId])
@@ -209,21 +210,23 @@ model Table {
 }
 
 model Order {
-  id          String      @id @default(uuid()) @db.Uuid
-  outletId    String      @map("outlet_id") @db.Uuid
-  zoneId      String      @map("zone_id") @db.Uuid
-  tableId     String?     @map("table_id") @db.Uuid
-  orderNumber String      @map("order_number")
-  status      OrderStatus @default(open)
-  createdAt   DateTime    @default(now()) @map("created_at")
-  updatedAt   DateTime    @updatedAt @map("updated_at")
+  id              String      @id @default(uuid()) @db.Uuid
+  outletId        String      @map("outlet_id") @db.Uuid
+  zoneId          String      @map("zone_id") @db.Uuid
+  tableId         String?     @map("table_id") @db.Uuid
+  openedByUserId  String      @map("opened_by_user_id") @db.Uuid
+  orderNumber     String      @map("order_number")
+  status          OrderStatus @default(open)
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
 
-  outlet   Outlet      @relation(fields: [outletId], references: [id])
-  zone     Zone        @relation(fields: [zoneId], references: [id])
-  table    Table?      @relation(fields: [tableId], references: [id])
-  items    OrderItem[]
-  kots     Kot[]
-  payments Payment[]
+  outlet       Outlet      @relation(fields: [outletId], references: [id])
+  zone         Zone        @relation(fields: [zoneId], references: [id])
+  table        Table?      @relation(fields: [tableId], references: [id])
+  openedByUser User        @relation(fields: [openedByUserId], references: [id])
+  items        OrderItem[]
+  kots         Kot[]
+  payments     Payment[]
 
   @@unique([outletId, orderNumber])
   @@index([outletId])
@@ -231,17 +234,20 @@ model Order {
 }
 
 model OrderItem {
-  id            String   @id @default(uuid()) @db.Uuid
-  outletId      String   @map("outlet_id") @db.Uuid
-  orderId       String   @map("order_id") @db.Uuid
-  menuItemId    String   @map("menu_item_id") @db.Uuid
-  kotId         String?  @map("kot_id") @db.Uuid
-  quantity      Int
-  unitPricePaise Int     @map("unit_price_paise")
-  taxRateBps    Int      @map("tax_rate_bps")
-  note          String?
-  createdAt     DateTime @default(now()) @map("created_at")
-  updatedAt     DateTime @updatedAt @map("updated_at")
+  id             String   @id @default(uuid()) @db.Uuid
+  outletId       String   @map("outlet_id") @db.Uuid
+  orderId        String   @map("order_id") @db.Uuid
+  menuItemId     String   @map("menu_item_id") @db.Uuid
+  kotId          String?  @map("kot_id") @db.Uuid
+  itemName       String   @map("item_name")
+  quantity       Int
+  unitPricePaise Int      @map("unit_price_paise")
+  taxRateBps     Int      @map("tax_rate_bps")
+  batchNumber    Int      @default(1) @map("batch_number")
+  sentToKitchen  Boolean  @default(false) @map("sent_to_kitchen")
+  note           String?
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
 
   outlet   Outlet   @relation(fields: [outletId], references: [id])
   order    Order    @relation(fields: [orderId], references: [id])

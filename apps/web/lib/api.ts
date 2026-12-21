@@ -164,3 +164,129 @@ export function deactivateMenuItem(
 export function isManagerRole(role: string): boolean {
   return role === "owner" || role === "manager";
 }
+
+export function canTakeOrders(role: string): boolean {
+  return (
+    role === "owner" ||
+    role === "manager" ||
+    role === "cashier" ||
+    role === "waiter"
+  );
+}
+
+export type FloorTable = {
+  id: string;
+  zoneId: string;
+  name: string;
+  status: "free" | "occupied";
+  orderId: string | null;
+};
+
+export type OrderItemView = {
+  id: string;
+  menuItemId: string;
+  itemName: string;
+  quantity: number;
+  unitPricePaise: number;
+  taxRateBps: number;
+  batchNumber: number;
+  sentToKitchen: boolean;
+  note: string | null;
+};
+
+export type OrderView = {
+  id: string;
+  zoneId: string;
+  tableId: string | null;
+  orderNumber: string;
+  status: string;
+  items: OrderItemView[];
+  totals: { subtotalPaise: number; taxPaise: number; totalPaise: number };
+};
+
+export function fetchTables(zoneId?: string): Promise<{ tables: FloorTable[] }> {
+  const query = zoneId ? `?zoneId=${zoneId}` : "";
+  return apiRequest(`/tables${query}`);
+}
+
+export function fetchOrders(zoneId?: string): Promise<{ orders: OrderView[] }> {
+  const query = zoneId ? `?zoneId=${zoneId}` : "";
+  return apiRequest(`/orders${query}`);
+}
+
+export function createOrder(body: {
+  zoneId: string;
+  tableId?: string;
+}): Promise<{ order: OrderView }> {
+  return apiRequest("/orders", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function fetchOrder(id: string): Promise<{ order: OrderView }> {
+  return apiRequest(`/orders/${id}`);
+}
+
+export function addOrderItem(
+  orderId: string,
+  body: { menuItemId: string; quantity: number; note?: string },
+): Promise<{ order: OrderView }> {
+  return apiRequest(`/orders/${orderId}/items`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function updateOrderItem(
+  orderId: string,
+  itemId: string,
+  body: { quantity?: number; note?: string | null; reason?: string },
+): Promise<{ order: OrderView }> {
+  return apiRequest(`/orders/${orderId}/items/${itemId}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export function sendOrder(orderId: string): Promise<{ order: OrderView }> {
+  return apiRequest(`/orders/${orderId}/send`, { method: "POST" });
+}
+
+export function serveOrder(orderId: string): Promise<{ order: OrderView }> {
+  return apiRequest(`/orders/${orderId}/serve`, { method: "POST" });
+}
+
+export function cancelOrder(orderId: string): Promise<{ order: OrderView }> {
+  return apiRequest(`/orders/${orderId}/cancel`, { method: "POST" });
+}
+
+export function transferOrder(
+  orderId: string,
+  tableId: string,
+): Promise<{ order: OrderView }> {
+  return apiRequest(`/orders/${orderId}/transfer`, {
+    method: "POST",
+    body: JSON.stringify({ tableId }),
+  });
+}
+
+export function mergeOrder(
+  orderId: string,
+  sourceOrderId: string,
+): Promise<{ order: OrderView }> {
+  return apiRequest(`/orders/${orderId}/merge`, {
+    method: "POST",
+    body: JSON.stringify({ sourceOrderId }),
+  });
+}
+
+export function splitOrder(
+  orderId: string,
+  itemIds: string[],
+): Promise<{ order: OrderView; newOrder: OrderView }> {
+  return apiRequest(`/orders/${orderId}/split`, {
+    method: "POST",
+    body: JSON.stringify({ itemIds }),
+  });
+}

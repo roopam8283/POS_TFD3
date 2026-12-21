@@ -1,0 +1,186 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import {
+  canTakeOrders,
+  createOrder,
+  fetchMe,
+  fetchTables,
+  fetchZones,
+  isManagerRole,
+  logout,
+  type AuthUser,
+  type FloorTable,
+  type Zone,
+} from "../../lib/api";
+import { clearSessionToken, getSessionToken } from "../../lib/session";
+
+export default function TablesPage() {
+  const router = useRouter();
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [zones, setZones] = useState<Zone[]>([]);
+  const [zoneId, setZoneId] = useState("");
+  const [tables, setTables] = useState<FloorTable[]>([]);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    async function boot(): Promise<void> {
+      if (!getSessionToken()) {
+        router.replace("/");
+        return;
+      }
+      try {
+        const me = await fetchMe();
+        if (!canTakeOrders(me.user.role)) {
+          router.replace("/menu");
+          return;
+        }
+        setUser(me.user);
+        const zoneList = await fetchZones();
+        setZones(zoneList.zones);
+        const first = zoneList.zones.find((zone) => zone.code === "ground_dining");
+        setZoneId(first?.id ?? zoneList.zones[0]?.id ?? "");
+      } catch {
+        clearSessionToken();
+        router.replace("/");
+      }
+    }
+
+    void boot();
+  }, [router]);
+
+  useEffect(() => {
+    async function loadTables(): Promise<void> {
+      if (!zoneId) {
+        return;
+      }
+      try {
+        const result = await fetchTables(zoneId);
+        setTables(result.tables);
+        setError("");
+      } catch (loadError) {
+        setError(
+          loadError instanceof Error ? loadError.message : "Could not load tables",
+        );
+      }
+    }
+
+    void loadTables();
+  }, [zoneId]);
+
+  async function openTable(table: FloorTable): Promise<void> {
+    try {
+      if (table.orderId) {
+        router.push(`/orders/${table.orderId}`);
+        return;
+      }
+      const created = await createOrder({ zoneId, tableId: table.id });
+      router.push(`/orders/${created.order.id}`);
+    } catch (openError) {
+      setError(openError instanceof Error ? openError.message : "Could not open order");
+    }
+  }
+
+  async function handleLogout(): Promise<void> {
+    try {
+      await logout();
+    } catch {
+      // Local logout still proceeds if the server session is already gone.
+    }
+    clearSessionToken();
+    router.replace("/");
+  }
+
+  const selectedZone = zones.find((zone) => zone.id === zoneId);
+
+  return (
+    <main className="min-h-screen bg-stone-100 p-6">
+      <div className="mb-6 flex items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-semibold">Tables</h1>
+          {user ? (
+            <p className="text-lg text-stone-600">
+              {user.name} · {user.role.replace("_", " ")}
+            </p>
+          ) : null}
+        </div>
+        <div className="flex gap-3">
+          {user && isManagerRole(user.role) ? (
+            <button
+              type="button"
+              className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
+              onClick={() => router.push("/manager/menu")}
+            >
+              Menu
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
+            onClick={() => router.push("/stall")}
+          >
+            Stall
+          </button>
+          <button
+            type="button"
+            className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+            onClick={() => {
+              void handleLogout();
+            }}
+          >
+            Logout
+          </button>
+        </div>
+      </div>
+
+      <div className="mb-6 flex flex-wrap gap-3">
+        {zones.map((zone) => (
+          <button
+            key={zone.id}
+            type="button"
+            className={`min-h-14 rounded-lg px-5 text-lg ${
+              zone.id === zoneId
+                ? "bg-stone-900 text-white"
+                : "bg-white text-stone-900 shadow"
+            }`}
+            onClick={() => {
+              if (zone.code === "outdoor_stall") {
+                router.push("/stall");
+                return;
+              }
+              setZoneId(zone.id);
+            }}
+          >
+            {zone.name}
+          </button>
+        ))}
+      </div>
+
+      {error ? <p className="mb-4 text-lg text-red-700">{error}</p> : null}
+      {selectedZone ? (
+        <p className="mb-4 text-lg text-stone-600">{selectedZone.name}</p>
+      ) : null}
+
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        {tables.map((table) => (
+          <button
+            key={table.id}
+            type="button"
+            className={`min-h-28 rounded-lg p-4 text-left shadow ${
+              table.status === "occupied"
+                ? "bg-amber-200"
+                : "bg-white"
+            }`}
+            onClick={() => {
+              void openTable(table);
+            }}
+          >
+            <span className="block text-2xl font-semibold">{table.name}</span>
+            <span className="text-lg uppercase">{table.status}</span>
+          </button>
+        ))}
+      </div>
+    </main>
+  );
+}

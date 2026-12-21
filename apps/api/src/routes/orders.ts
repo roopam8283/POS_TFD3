@@ -1,0 +1,885 @@
+import type { FastifyInstance, FastifyReply } from "fastify";
+import type { Order, OrderItem, Prisma } from "@pos/db";
+import { z } from "zod";
+import type { AppDeps, AuthUser } from "../types.js";
+import { requireOrderTaker } from "../plugins/auth.js";
+import {
+  OrderRuleError,
+  assertEditable,
+  assertTransition,
+} from "../orders/state.js";
+import { writeOutbox } from "../orders/outbox.js";
+import { orderTotals } from "../orders/totals.js";
+
+const OCCUPIED_STATUSES = ["open", "kot_sent", "served", "billed"] as const;
+
+const idParamsSchema = z.object({ id: z.string().uuid() });
+const itemParamsSchema = z.object({
+  id: z.string().uuid(),
+  itemId: z.string().uuid(),
+});
+
+const createOrderSchema = z.object({
+  id: z.string().uuid().optional(),
+  zoneId: z.string().uuid(),
+  tableId: z.string().uuid().optional(),
+});
+
+const addItemSchema = z.object({
+  menuItemId: z.string().uuid(),
+  quantity: z.number().int().positive(),
+  note: z.string().trim().max(200).optional(),
+});
+
+const patchItemSchema = z.object({
+  quantity: z.number().int().min(0).optional(),
+  note: z.string().trim().max(200).nullable().optional(),
+  reason: z.string().trim().min(1).optional(),
+});
+
+const reasonSchema = z.object({
+  reason: z.string().trim().min(1).optional(),
+});
+
+const transferSchema = z.object({
+  tableId: z.string().uuid(),
+});
+
+const mergeSchema = z.object({
+  sourceOrderId: z.string().uuid(),
+});
+
+const splitSchema = z.object({
+  itemIds: z.array(z.string().uuid()).min(1),
+});
+
+const listQuerySchema = z.object({
+  zoneId: z.string().uuid().optional(),
+});
+
+type Tx = Prisma.TransactionClient;
+type OrderWithItems = Order & { items: OrderItem[] };
+
+function actorOrThrow(user: AuthUser | null): AuthUser {
+  if (!user) {
+    throw new Error("Missing authenticated user");
+  }
+  return user;
+}
+
+async function requireOrdersRole(
+  user: AuthUser | null,
+  reply: FastifyReply,
+): Promise<AuthUser | null> {
+  if (!requireOrderTaker(user) || !user) {
+    await reply.code(403).send({ error: "Forbidden" });
+    return null;
+  }
+  return user;
+}
+
+function sendRuleError(reply: FastifyReply, error: unknown): boolean {
+  if (error instanceof OrderRuleError) {
+    void reply.code(error.statusCode).send({ error: error.message });
+    return true;
+  }
+  return false;
+}
+
+function serializeOrder(order: OrderWithItems) {
+  return {
+    id: order.id,
+    outletId: order.outletId,
+    zoneId: order.zoneId,
+    tableId: order.tableId,
+    openedByUserId: order.openedByUserId,
+    orderNumber: order.orderNumber,
+    status: order.status,
+    items: order.items.map((item) => ({
+      id: item.id,
+      menuItemId: item.menuItemId,
+      itemName: item.itemName,
+      quantity: item.quantity,
+      unitPricePaise: item.unitPricePaise,
+      taxRateBps: item.taxRateBps,
+      batchNumber: item.batchNumber,
+      sentToKitchen: item.sentToKitchen,
+      note: item.note,
+    })),
+    totals: orderTotals(order.items),
+  };
+}
+
+async function loadOrder(
+  tx: Tx | AppDeps["prisma"],
+  outletId: string,
+  orderId: string,
+): Promise<OrderWithItems> {
+  const order = await tx.order.findFirst({
+    where: { id: orderId, outletId },
+    include: { items: { orderBy: { createdAt: "asc" } } },
+  });
+  if (!order) {
+    throw new OrderRuleError(404, "Order not found");
+  }
+  return order;
+}
+
+async function nextOrderNumber(tx: Tx, outletId: string): Promise<string> {
+  const rows = await tx.order.findMany({
+    where: { outletId },
+    select: { orderNumber: true },
+  });
+  let max = 0;
+  for (const row of rows) {
+    const value = Number(row.orderNumber);
+    if (Number.isInteger(value) && value > max) {
+      max = value;
+    }
+  }
+  return String(max + 1);
+}
+
+async function tableIsOccupied(
+  tx: Tx,
+  tableId: string,
+  exceptOrderId?: string,
+): Promise<boolean> {
+  const existing = await tx.order.findFirst({
+    where: {
+      tableId,
+      status: { in: [...OCCUPIED_STATUSES] },
+      id: exceptOrderId ? { not: exceptOrderId } : undefined,
+    },
+    select: { id: true },
+  });
+  return existing !== null;
+}
+
+function nextBatchNumber(items: OrderItem[]): number {
+  if (items.length === 0) {
+    return 1;
+  }
+  const unsent = items.filter((item) => !item.sentToKitchen);
+  if (unsent.length > 0) {
+    return Math.max(...unsent.map((item) => item.batchNumber));
+  }
+  return Math.max(...items.map((item) => item.batchNumber)) + 1;
+}
+
+async function writeSentItemAudit(
+  tx: Tx,
+  user: AuthUser,
+  item: OrderItem,
+  reason: string,
+  oldQuantity: number,
+  newQuantity: number,
+): Promise<void> {
+  await tx.auditLog.create({
+    data: {
+      outletId: user.outletId,
+      actorUserId: user.id,
+      action: "order_sent_item_changed",
+      entityType: "order_item",
+      entityId: item.id,
+      detail: {
+        orderId: item.orderId,
+        reason,
+        oldQuantity,
+        newQuantity,
+        changedAt: new Date().toISOString(),
+      },
+    },
+  });
+}
+
+export async function registerOrderRoutes(
+  app: FastifyInstance,
+  deps: AppDeps,
+): Promise<void> {
+  app.get(
+    "/orders",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const user = await requireOrdersRole(request.authUser, reply);
+      if (!user) {
+        return;
+      }
+      const query = listQuerySchema.safeParse(request.query);
+      if (!query.success) {
+        return reply.code(400).send({ error: "Invalid zoneId" });
+      }
+
+      const orders = await deps.prisma.order.findMany({
+        where: {
+          outletId: user.outletId,
+          zoneId: query.data.zoneId,
+          status: { in: ["open", "kot_sent", "served"] },
+        },
+        include: { items: { orderBy: { createdAt: "asc" } } },
+        orderBy: { createdAt: "desc" },
+      });
+      return { orders: orders.map(serializeOrder) };
+    },
+  );
+
+  app.post(
+    "/orders",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const user = await requireOrdersRole(request.authUser, reply);
+      if (!user) {
+        return;
+      }
+      const body = createOrderSchema.safeParse(request.body);
+      if (!body.success) {
+        return reply.code(400).send({ error: "Invalid order" });
+      }
+
+      try {
+        const order = await deps.prisma.$transaction(async (tx) => {
+          if (body.data.id) {
+            const existing = await tx.order.findFirst({
+              where: { id: body.data.id, outletId: user.outletId },
+              include: { items: true },
+            });
+            if (existing) {
+              return existing;
+            }
+          }
+
+          const zone = await tx.zone.findFirst({
+            where: { id: body.data.zoneId, outletId: user.outletId },
+          });
+          if (!zone) {
+            throw new OrderRuleError(404, "Zone not found");
+          }
+
+          const isStall = zone.code === "outdoor_stall";
+          if (isStall && body.data.tableId) {
+            throw new OrderRuleError(400, "Stall orders do not use a table");
+          }
+          if (!isStall && !body.data.tableId) {
+            throw new OrderRuleError(400, "Table is required");
+          }
+
+          if (body.data.tableId) {
+            const table = await tx.table.findFirst({
+              where: {
+                id: body.data.tableId,
+                outletId: user.outletId,
+                zoneId: zone.id,
+              },
+            });
+            if (!table) {
+              throw new OrderRuleError(404, "Table not found");
+            }
+            if (await tableIsOccupied(tx, table.id)) {
+              throw new OrderRuleError(409, "Table is occupied");
+            }
+          }
+
+          const created = await tx.order.create({
+            data: {
+              id: body.data.id,
+              outletId: user.outletId,
+              zoneId: zone.id,
+              tableId: body.data.tableId,
+              openedByUserId: user.id,
+              orderNumber: await nextOrderNumber(tx, user.outletId),
+              status: "open",
+            },
+            include: { items: true },
+          });
+
+          await writeOutbox(tx, user.outletId, "order.created", {
+            orderId: created.id,
+            orderNumber: created.orderNumber,
+            zoneId: created.zoneId,
+            tableId: created.tableId,
+            openedByUserId: user.id,
+          });
+
+          return created;
+        });
+
+        return reply.code(201).send({ order: serializeOrder(order) });
+      } catch (error) {
+        if (sendRuleError(reply, error)) {
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.get(
+    "/orders/:id",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const user = await requireOrdersRole(request.authUser, reply);
+      if (!user) {
+        return;
+      }
+      const params = idParamsSchema.safeParse(request.params);
+      if (!params.success) {
+        return reply.code(400).send({ error: "Invalid order id" });
+      }
+      try {
+        const order = await loadOrder(deps.prisma, user.outletId, params.data.id);
+        return { order: serializeOrder(order) };
+      } catch (error) {
+        if (sendRuleError(reply, error)) {
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.post(
+    "/orders/:id/items",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const user = await requireOrdersRole(request.authUser, reply);
+      if (!user) {
+        return;
+      }
+      const params = idParamsSchema.safeParse(request.params);
+      const body = addItemSchema.safeParse(request.body);
+      if (!params.success || !body.success) {
+        return reply.code(400).send({ error: "Invalid order item" });
+      }
+
+      try {
+        const order = await deps.prisma.$transaction(async (tx) => {
+          const current = await loadOrder(tx, user.outletId, params.data.id);
+          assertEditable(current.status);
+
+          const menuItem = await tx.menuItem.findFirst({
+            where: { id: body.data.menuItemId, outletId: user.outletId },
+            include: { zones: true, category: true },
+          });
+          if (!menuItem || !menuItem.isActive || !menuItem.category.isActive) {
+            throw new OrderRuleError(409, "Item is not available");
+          }
+          if (menuItem.isSoldOut) {
+            throw new OrderRuleError(409, "Item is sold out");
+          }
+          if (!menuItem.zones.some((zone) => zone.zoneId === current.zoneId)) {
+            throw new OrderRuleError(409, "Item is not sold in this zone");
+          }
+
+          const note = body.data.note ?? null;
+          const batchNumber = nextBatchNumber(current.items);
+          const existing = current.items.find(
+            (item) =>
+              item.menuItemId === menuItem.id &&
+              item.note === note &&
+              !item.sentToKitchen &&
+              item.batchNumber === batchNumber,
+          );
+
+          if (existing) {
+            await tx.orderItem.update({
+              where: { id: existing.id },
+              data: { quantity: existing.quantity + body.data.quantity },
+            });
+          } else {
+            await tx.orderItem.create({
+              data: {
+                outletId: user.outletId,
+                orderId: current.id,
+                menuItemId: menuItem.id,
+                itemName: menuItem.name,
+                quantity: body.data.quantity,
+                unitPricePaise: menuItem.pricePaise,
+                taxRateBps: menuItem.taxRateBps,
+                batchNumber,
+                sentToKitchen: false,
+                note,
+              },
+            });
+          }
+
+          await writeOutbox(tx, user.outletId, "order.item_added", {
+            orderId: current.id,
+            menuItemId: menuItem.id,
+            quantity: body.data.quantity,
+          });
+
+          return loadOrder(tx, user.outletId, current.id);
+        });
+
+        return { order: serializeOrder(order) };
+      } catch (error) {
+        if (sendRuleError(reply, error)) {
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.patch(
+    "/orders/:id/items/:itemId",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const user = await requireOrdersRole(request.authUser, reply);
+      if (!user) {
+        return;
+      }
+      const params = itemParamsSchema.safeParse(request.params);
+      const body = patchItemSchema.safeParse(request.body);
+      if (!params.success || !body.success) {
+        return reply.code(400).send({ error: "Invalid order item update" });
+      }
+
+      try {
+        const order = await deps.prisma.$transaction(async (tx) => {
+          const current = await loadOrder(tx, user.outletId, params.data.id);
+          assertEditable(current.status);
+          const item = current.items.find((row) => row.id === params.data.itemId);
+          if (!item) {
+            throw new OrderRuleError(404, "Order item not found");
+          }
+
+          const nextQuantity = body.data.quantity ?? item.quantity;
+          const reducing = nextQuantity < item.quantity;
+          if (item.sentToKitchen && reducing && !body.data.reason) {
+            throw new OrderRuleError(400, "Reason is required");
+          }
+
+          if (item.sentToKitchen && nextQuantity > item.quantity) {
+            await tx.orderItem.create({
+              data: {
+                outletId: user.outletId,
+                orderId: current.id,
+                menuItemId: item.menuItemId,
+                itemName: item.itemName,
+                quantity: nextQuantity - item.quantity,
+                unitPricePaise: item.unitPricePaise,
+                taxRateBps: item.taxRateBps,
+                batchNumber: nextBatchNumber(current.items),
+                sentToKitchen: false,
+                note: body.data.note === undefined ? item.note : body.data.note,
+              },
+            });
+          } else if (nextQuantity === 0) {
+            if (item.sentToKitchen && body.data.reason) {
+              await writeSentItemAudit(
+                tx,
+                user,
+                item,
+                body.data.reason,
+                item.quantity,
+                0,
+              );
+            }
+            await tx.orderItem.delete({ where: { id: item.id } });
+            await writeOutbox(tx, user.outletId, "order.item_removed", {
+              orderId: current.id,
+              itemId: item.id,
+            });
+            return loadOrder(tx, user.outletId, current.id);
+          } else {
+            await tx.orderItem.update({
+              where: { id: item.id },
+              data: {
+                quantity: nextQuantity,
+                note: body.data.note === undefined ? item.note : body.data.note,
+              },
+            });
+            if (item.sentToKitchen && reducing && body.data.reason) {
+              await writeSentItemAudit(
+                tx,
+                user,
+                item,
+                body.data.reason,
+                item.quantity,
+                nextQuantity,
+              );
+            }
+          }
+
+          await writeOutbox(tx, user.outletId, "order.item_changed", {
+            orderId: current.id,
+            itemId: item.id,
+            quantity: nextQuantity,
+          });
+
+          return loadOrder(tx, user.outletId, current.id);
+        });
+
+        return { order: serializeOrder(order) };
+      } catch (error) {
+        if (sendRuleError(reply, error)) {
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.delete(
+    "/orders/:id/items/:itemId",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const user = await requireOrdersRole(request.authUser, reply);
+      if (!user) {
+        return;
+      }
+      const params = itemParamsSchema.safeParse(request.params);
+      const body = reasonSchema.safeParse(request.body ?? {});
+      if (!params.success || !body.success) {
+        return reply.code(400).send({ error: "Invalid order item delete" });
+      }
+
+      try {
+        const order = await deps.prisma.$transaction(async (tx) => {
+          const current = await loadOrder(tx, user.outletId, params.data.id);
+          assertEditable(current.status);
+          const item = current.items.find((row) => row.id === params.data.itemId);
+          if (!item) {
+            throw new OrderRuleError(404, "Order item not found");
+          }
+          if (item.sentToKitchen && !body.data.reason) {
+            throw new OrderRuleError(400, "Reason is required");
+          }
+          if (item.sentToKitchen && body.data.reason) {
+            await writeSentItemAudit(
+              tx,
+              user,
+              item,
+              body.data.reason,
+              item.quantity,
+              0,
+            );
+          }
+          await tx.orderItem.delete({ where: { id: item.id } });
+          await writeOutbox(tx, user.outletId, "order.item_removed", {
+            orderId: current.id,
+            itemId: item.id,
+          });
+          return loadOrder(tx, user.outletId, current.id);
+        });
+
+        return { order: serializeOrder(order) };
+      } catch (error) {
+        if (sendRuleError(reply, error)) {
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.post(
+    "/orders/:id/send",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const user = await requireOrdersRole(request.authUser, reply);
+      if (!user) {
+        return;
+      }
+      const params = idParamsSchema.safeParse(request.params);
+      if (!params.success) {
+        return reply.code(400).send({ error: "Invalid order id" });
+      }
+
+      try {
+        const order = await deps.prisma.$transaction(async (tx) => {
+          const current = await loadOrder(tx, user.outletId, params.data.id);
+          assertEditable(current.status);
+          const unsent = current.items.filter((item) => !item.sentToKitchen);
+          if (unsent.length === 0) {
+            throw new OrderRuleError(409, "No new items to send");
+          }
+          if (current.status === "open") {
+            assertTransition(current.status, "kot_sent");
+            await tx.order.update({
+              where: { id: current.id },
+              data: { status: "kot_sent" },
+            });
+          }
+          await tx.orderItem.updateMany({
+            where: { id: { in: unsent.map((item) => item.id) } },
+            data: { sentToKitchen: true },
+          });
+          await writeOutbox(tx, user.outletId, "order.sent", {
+            orderId: current.id,
+            itemIds: unsent.map((item) => item.id),
+            batchNumber: unsent[0]?.batchNumber ?? 1,
+          });
+          return loadOrder(tx, user.outletId, current.id);
+        });
+
+        return { order: serializeOrder(order) };
+      } catch (error) {
+        if (sendRuleError(reply, error)) {
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.post(
+    "/orders/:id/serve",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const user = await requireOrdersRole(request.authUser, reply);
+      if (!user) {
+        return;
+      }
+      const params = idParamsSchema.safeParse(request.params);
+      if (!params.success) {
+        return reply.code(400).send({ error: "Invalid order id" });
+      }
+
+      try {
+        const order = await deps.prisma.$transaction(async (tx) => {
+          const current = await loadOrder(tx, user.outletId, params.data.id);
+          assertTransition(current.status, "served");
+          await tx.order.update({
+            where: { id: current.id },
+            data: { status: "served" },
+          });
+          await writeOutbox(tx, user.outletId, "order.served", {
+            orderId: current.id,
+          });
+          return loadOrder(tx, user.outletId, current.id);
+        });
+
+        return { order: serializeOrder(order) };
+      } catch (error) {
+        if (sendRuleError(reply, error)) {
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.post(
+    "/orders/:id/cancel",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const user = await requireOrdersRole(request.authUser, reply);
+      if (!user) {
+        return;
+      }
+      const params = idParamsSchema.safeParse(request.params);
+      if (!params.success) {
+        return reply.code(400).send({ error: "Invalid order id" });
+      }
+
+      try {
+        const order = await deps.prisma.$transaction(async (tx) => {
+          const current = await loadOrder(tx, user.outletId, params.data.id);
+          if (current.items.some((item) => item.sentToKitchen)) {
+            throw new OrderRuleError(
+              409,
+              "Cannot cancel after items were sent to the kitchen",
+            );
+          }
+          assertTransition(current.status, "cancelled");
+          await tx.order.update({
+            where: { id: current.id },
+            data: { status: "cancelled" },
+          });
+          await writeOutbox(tx, user.outletId, "order.cancelled", {
+            orderId: current.id,
+          });
+          return loadOrder(tx, user.outletId, current.id);
+        });
+
+        return { order: serializeOrder(order) };
+      } catch (error) {
+        if (sendRuleError(reply, error)) {
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.post(
+    "/orders/:id/transfer",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const user = await requireOrdersRole(request.authUser, reply);
+      if (!user) {
+        return;
+      }
+      const params = idParamsSchema.safeParse(request.params);
+      const body = transferSchema.safeParse(request.body);
+      if (!params.success || !body.success) {
+        return reply.code(400).send({ error: "Invalid transfer" });
+      }
+
+      try {
+        const order = await deps.prisma.$transaction(async (tx) => {
+          const current = await loadOrder(tx, user.outletId, params.data.id);
+          assertEditable(current.status);
+          if (!current.tableId) {
+            throw new OrderRuleError(409, "Stall orders cannot be transferred");
+          }
+          const table = await tx.table.findFirst({
+            where: {
+              id: body.data.tableId,
+              outletId: user.outletId,
+              zoneId: current.zoneId,
+            },
+          });
+          if (!table) {
+            throw new OrderRuleError(404, "Table not found");
+          }
+          if (await tableIsOccupied(tx, table.id, current.id)) {
+            throw new OrderRuleError(409, "Table is occupied");
+          }
+          await tx.order.update({
+            where: { id: current.id },
+            data: { tableId: table.id },
+          });
+          await writeOutbox(tx, user.outletId, "order.transferred", {
+            orderId: current.id,
+            fromTableId: current.tableId,
+            toTableId: table.id,
+          });
+          return loadOrder(tx, user.outletId, current.id);
+        });
+
+        return { order: serializeOrder(order) };
+      } catch (error) {
+        if (sendRuleError(reply, error)) {
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.post(
+    "/orders/:id/merge",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const user = await requireOrdersRole(request.authUser, reply);
+      if (!user) {
+        return;
+      }
+      const params = idParamsSchema.safeParse(request.params);
+      const body = mergeSchema.safeParse(request.body);
+      if (!params.success || !body.success) {
+        return reply.code(400).send({ error: "Invalid merge" });
+      }
+
+      try {
+        const order = await deps.prisma.$transaction(async (tx) => {
+          const target = await loadOrder(tx, user.outletId, params.data.id);
+          const source = await loadOrder(
+            tx,
+            user.outletId,
+            body.data.sourceOrderId,
+          );
+          if (target.id === source.id) {
+            throw new OrderRuleError(400, "Cannot merge an order into itself");
+          }
+          assertEditable(target.status);
+          assertEditable(source.status);
+          if (target.zoneId !== source.zoneId) {
+            throw new OrderRuleError(409, "Orders must be in the same zone");
+          }
+
+          await tx.orderItem.updateMany({
+            where: { orderId: source.id },
+            data: { orderId: target.id },
+          });
+          await tx.order.update({
+            where: { id: source.id },
+            data: { status: "cancelled" },
+          });
+          await writeOutbox(tx, user.outletId, "order.merged", {
+            targetOrderId: target.id,
+            sourceOrderId: source.id,
+          });
+          return loadOrder(tx, user.outletId, target.id);
+        });
+
+        return { order: serializeOrder(order) };
+      } catch (error) {
+        if (sendRuleError(reply, error)) {
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.post(
+    "/orders/:id/split",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const user = await requireOrdersRole(request.authUser, reply);
+      if (!user) {
+        return;
+      }
+      const params = idParamsSchema.safeParse(request.params);
+      const body = splitSchema.safeParse(request.body);
+      if (!params.success || !body.success) {
+        return reply.code(400).send({ error: "Invalid split" });
+      }
+
+      try {
+        const result = await deps.prisma.$transaction(async (tx) => {
+          const current = await loadOrder(tx, user.outletId, params.data.id);
+          assertEditable(current.status);
+          const selected = current.items.filter((item) =>
+            body.data.itemIds.includes(item.id),
+          );
+          if (selected.length !== body.data.itemIds.length) {
+            throw new OrderRuleError(404, "Order item not found");
+          }
+          if (selected.length === current.items.length) {
+            throw new OrderRuleError(409, "Split must leave items on the original order");
+          }
+
+          const created = await tx.order.create({
+            data: {
+              outletId: user.outletId,
+              zoneId: current.zoneId,
+              tableId: current.tableId,
+              openedByUserId: user.id,
+              orderNumber: await nextOrderNumber(tx, user.outletId),
+              status: current.status === "open" ? "open" : current.status,
+            },
+          });
+          await tx.orderItem.updateMany({
+            where: { id: { in: selected.map((item) => item.id) } },
+            data: { orderId: created.id },
+          });
+          await writeOutbox(tx, user.outletId, "order.split", {
+            sourceOrderId: current.id,
+            newOrderId: created.id,
+            itemIds: selected.map((item) => item.id),
+          });
+
+          return {
+            order: await loadOrder(tx, user.outletId, current.id),
+            newOrder: await loadOrder(tx, user.outletId, created.id),
+          };
+        });
+
+        return {
+          order: serializeOrder(result.order),
+          newOrder: serializeOrder(result.newOrder),
+        };
+      } catch (error) {
+        if (sendRuleError(reply, error)) {
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+}

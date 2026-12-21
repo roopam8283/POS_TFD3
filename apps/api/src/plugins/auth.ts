@@ -86,3 +86,12 @@ export async function registerAuth(
 export function requireManager(user: AuthUser | null): boolean {
   return user?.role === "owner" || user?.role === "manager";
 }
+
+export function requireOrderTaker(user: AuthUser | null): boolean {
+  return (
+    user?.role === "owner" ||
+    user?.role === "manager" ||
+    user?.role === "cashier" ||
+    user?.role === "waiter"
+  );
+}

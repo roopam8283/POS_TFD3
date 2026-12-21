@@ -62,6 +62,8 @@ Login with `POST /auth/login` and JSON `{ "userId": "<staff id>", "pin": "1003" 
 
 Logged-in reads: `GET /menu?zoneId=<zone id>`, `GET /zones`, `GET /tables`. Manager writes: `GET /manager/menu`, `POST/PATCH /manager/items`, `POST /manager/items/:id/deactivate`.
 
+Orders: `POST /orders`, `GET /orders/:id`, `POST /orders/:id/items`, `POST /orders/:id/send`, `POST /orders/:id/serve`, `POST /orders/:id/cancel`, plus transfer, merge, and split.
+
 ## Web
 
 ```bash
@@ -70,7 +72,7 @@ npm run dev:web
 
 Login page: [http://localhost:3000](http://localhost:3000)
 
-Tap a staff name and enter the PIN from the seed output. Managers and owners open menu management. Waiters and cashiers see the read-only menu. The web app proxies `/api/*` to the local API on port 3001.
+Tap a staff name and enter the PIN from the seed output. Managers and owners open menu management. Waiters and cashiers open the table map. Stall orders use [http://localhost:3000/stall](http://localhost:3000/stall). The web app proxies `/api/*` to the local API on port 3001.
 
 ## Worker
 
@@ -86,4 +88,4 @@ The worker prints that it is idle.
 npm test
 ```
 
-Tests use `TEST_DATABASE_URL`, apply migrations on a clean database, run the seed twice, call `GET /health`, and cover PIN login, session expiry, lockout, logout, session revoke, and menu price, audit, and permission checks.
+Tests use `TEST_DATABASE_URL`, apply migrations on a clean database, run the seed twice, call `GET /health`, and cover PIN login, menu rules, order totals, state changes, transfer/merge/split, sold-out items, and outbox writes.

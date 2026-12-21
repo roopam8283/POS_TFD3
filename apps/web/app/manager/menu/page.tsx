@@ -201,15 +201,24 @@ export default function ManagerMenuPage() {
             </p>
           ) : null}
         </div>
-        <button
-          type="button"
-          className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
-          onClick={() => {
-            void handleLogout();
-          }}
-        >
-          Logout
-        </button>
+        <div className="flex gap-3">
+          <button
+            type="button"
+            className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
+            onClick={() => router.push("/tables")}
+          >
+            Tables
+          </button>
+          <button
+            type="button"
+            className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+            onClick={() => {
+              void handleLogout();
+            }}
+          >
+            Logout
+          </button>
+        </div>
       </div>
 
       {error ? <p className="mb-4 text-lg text-red-700">{error}</p> : null}

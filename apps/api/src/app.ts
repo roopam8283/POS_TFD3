@@ -3,10 +3,11 @@ import { registerAuth } from "./plugins/auth.js";
 import { registerAuthRoutes } from "./routes/auth.js";
 import { registerFloorRoutes } from "./routes/floor.js";
 import { registerMenuRoutes } from "./routes/menu.js";
+import { registerOrderRoutes } from "./routes/orders.js";
 import { registerUserRoutes } from "./routes/users.js";
 import type { AppDeps } from "./types.js";
 
-/** Build the Fastify app with health, PIN login, menu, and floor routes. */
+/** Build the Fastify app with health, PIN login, menu, floor, and order routes. */
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
 
@@ -19,6 +20,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerUserRoutes(app, deps);
   await registerMenuRoutes(app, deps);
   await registerFloorRoutes(app, deps);
+  await registerOrderRoutes(app, deps);
 
   return app;
 }

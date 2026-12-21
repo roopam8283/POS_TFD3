@@ -102,11 +102,15 @@ describe("menu management", () => {
     const table = await prisma.table.findFirstOrThrow({
       where: { name: "T1" },
     });
+    const manager = await prisma.user.findFirstOrThrow({
+      where: { role: "manager" },
+    });
     const order = await prisma.order.create({
       data: {
         outletId: item.outletId,
         zoneId: zone.id,
         tableId: table.id,
+        openedByUserId: manager.id,
         orderNumber: "TEST-1",
         status: "open",
       },
@@ -116,6 +120,7 @@ describe("menu management", () => {
         outletId: item.outletId,
         orderId: order.id,
         menuItemId: item.id,
+        itemName: item.name,
         quantity: 1,
         unitPricePaise: item.pricePaise,
         taxRateBps: item.taxRateBps,

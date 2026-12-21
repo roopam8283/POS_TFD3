@@ -53,6 +53,7 @@ export async function registerFloorRoutes(
           orders: {
             where: { status: { in: [...OCCUPIED_STATUSES] } },
             select: { id: true },
+            orderBy: { createdAt: "asc" },
             take: 1,
           },
         },
@@ -64,6 +65,7 @@ export async function registerFloorRoutes(
           zoneId: table.zoneId,
           name: table.name,
           status: table.orders.length > 0 ? "occupied" : "free",
+          orderId: table.orders[0]?.id ?? null,
         })),
       };
     },

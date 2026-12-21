@@ -14,7 +14,13 @@ import { getSessionToken, setSessionToken } from "../lib/session";
 const PIN_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "⌫"];
 
 function homeForRole(role: string): string {
-  return isManagerRole(role) ? "/manager/menu" : "/menu";
+  if (isManagerRole(role)) {
+    return "/manager/menu";
+  }
+  if (role === "waiter" || role === "cashier") {
+    return "/tables";
+  }
+  return "/menu";
 }
 
 export default function HomePage() {
