@@ -2,7 +2,19 @@
   "name": "@pos/worker",
   "version": "0.0.1",
   "private": true,
+  "main": "./dist/print.js",
+  "types": "./dist/print.d.ts",
   "scripts": {
-    "start": "node index.js"
+    "build": "tsc -p tsconfig.json",
+    "start": "npm run build && node --env-file=../../.env dist/index.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@pos/db": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
   }
 }

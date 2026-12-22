@@ -2,7 +2,13 @@
 CREATE TYPE "PrinterConnection" AS ENUM ('network', 'usb');
 
 -- AlterTable
-ALTER TABLE "outlets" ADD COLUMN "address" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "outlets" ADD COLUMN     "address" TEXT NOT NULL DEFAULT '';
+
+-- AlterTable
+ALTER TABLE "print_jobs" ADD COLUMN     "last_error" TEXT,
+ADD COLUMN     "open_drawer" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "printer_id" UUID,
+ADD COLUMN     "rendered_text" TEXT NOT NULL DEFAULT '';
 
 -- CreateTable
 CREATE TABLE "printers" (
@@ -20,12 +26,6 @@ CREATE TABLE "printers" (
 
     CONSTRAINT "printers_pkey" PRIMARY KEY ("id")
 );
-
--- AlterTable
-ALTER TABLE "print_jobs" ADD COLUMN "last_error" TEXT,
-ADD COLUMN "open_drawer" BOOLEAN NOT NULL DEFAULT false,
-ADD COLUMN "printer_id" UUID,
-ADD COLUMN "rendered_text" TEXT NOT NULL DEFAULT '';
 
 -- CreateIndex
 CREATE INDEX "printers_outlet_id_idx" ON "printers"("outlet_id");

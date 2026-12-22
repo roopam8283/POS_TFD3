@@ -84,7 +84,15 @@ Tap a staff name and enter the PIN from the seed output. Managers and owners ope
 npm run start:worker
 ```
 
-The worker prints that it is idle.
+The worker polls queued print jobs and sends ESC/POS to each printer over TCP port 9100.
+
+To test a real printer, set its IP on the matching `printers` row, for example:
+
+```bash
+psql -d pos_dev -c "UPDATE printers SET ip_address = '192.168.1.50', port = 9100 WHERE station = 'counter';"
+```
+
+Then queue a bill print from the bill screen, or send a KOT, and watch the worker.
 
 ## Tests
 
@@ -92,4 +100,4 @@ The worker prints that it is idle.
 npm test
 ```
 
-Tests use `TEST_DATABASE_URL`, apply migrations on a clean database, run the seed twice, call `GET /health`, and cover PIN login, menu rules, orders, billing, manager approvals, shifts, and day-end close.
+Tests use `TEST_DATABASE_URL`, apply migrations on a clean database, run the seed twice, call `GET /health`, and cover PIN login, menu rules, orders, billing, manager approvals, shifts, day-end close, KOT rendering, print retries, reprints, and the cash drawer.

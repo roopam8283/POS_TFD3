@@ -3,6 +3,7 @@ import type { Bill, Order, OrderItem, Payment, Prisma, Refund } from "@pos/db";
 import { z } from "zod";
 import type { AppDeps, AuthUser } from "../types.js";
 import { requireCashier, requireOrderTaker } from "../plugins/auth.js";
+import { enqueueBillJob } from "../print/enqueue.js";
 import { calculateBill } from "../billing/calculate.js";
 import { financialYearLabel } from "../billing/financial-year.js";
 import { ApprovalError, approveAction } from "../approvals/approve.js";
@@ -641,7 +642,7 @@ export async function registerBillRoutes(
     "/bills/:id/print",
     { preHandler: [app.authenticate] },
     async (request, reply) => {
-      const user = await requireBillViewer(request.authUser, reply);
+      const user = await requirePaymentRole(request.authUser, reply);
       if (!user) {
         return;
       }
@@ -653,13 +654,10 @@ export async function registerBillRoutes(
       try {
         const job = await deps.prisma.$transaction(async (tx) => {
           const bill = await loadBill(tx, user.outletId, params.data.id);
-          const created = await tx.printJob.create({
-            data: {
-              outletId: user.outletId,
-              jobType: "bill",
-              payload: { billId: bill.id, billNumber: bill.billNumber },
-              status: "queued",
-            },
+          const created = await enqueueBillJob(tx, {
+            outletId: user.outletId,
+            billId: bill.id,
+            openDrawer: bill.payments.some((payment) => payment.method === "cash"),
           });
           await writeOutbox(tx, user.outletId, "print_job_queued", {
             printJobId: created.id,

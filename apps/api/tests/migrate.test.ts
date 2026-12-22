@@ -22,6 +22,7 @@ const EXPECTED_TABLES = [
   "bill_sequences",
   "payments",
   "refunds",
+  "printers",
   "print_jobs",
   "outbox_events",
   "audit_log",

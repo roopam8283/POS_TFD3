@@ -7,6 +7,7 @@ import {
   deactivateMenuItem,
   fetchManagerMenu,
   fetchMe,
+  fetchFailedPrintCount,
   fetchZones,
   isManagerRole,
   logout,
@@ -53,6 +54,7 @@ export default function ManagerMenuPage() {
   const [categories, setCategories] = useState<ManagerMenuCategory[]>([]);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [error, setError] = useState("");
+  const [failedPrints, setFailedPrints] = useState(0);
 
   async function loadMenu(): Promise<void> {
     const menu = await fetchManagerMenu();
@@ -79,6 +81,8 @@ export default function ManagerMenuPage() {
         const zoneList = await fetchZones();
         setZones(zoneList.zones);
         await loadMenu();
+        const failed = await fetchFailedPrintCount();
+        setFailedPrints(failed.failedCount);
       } catch {
         clearSessionToken();
         router.replace("/");
@@ -225,6 +229,13 @@ export default function ManagerMenuPage() {
           </button>
           <button
             type="button"
+            className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
+            onClick={() => router.push("/manager/print")}
+          >
+            Print
+          </button>
+          <button
+            type="button"
             className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
             onClick={() => {
               void handleLogout();
@@ -235,6 +246,15 @@ export default function ManagerMenuPage() {
         </div>
       </div>
 
+      {failedPrints > 0 ? (
+        <button
+          type="button"
+          className="mb-4 w-full rounded-lg bg-red-700 p-4 text-left text-lg text-white"
+          onClick={() => router.push("/manager/print")}
+        >
+          {failedPrints} print job{failedPrints === 1 ? "" : "s"} failed
+        </button>
+      ) : null}
       {error ? <p className="mb-4 text-lg text-red-700">{error}</p> : null}
 
       <section className="mb-8 rounded-lg bg-white p-4 shadow">

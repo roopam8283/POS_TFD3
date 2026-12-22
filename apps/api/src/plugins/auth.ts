@@ -103,3 +103,7 @@ export function requireCashier(user: AuthUser | null): boolean {
     user?.role === "cashier"
   );
 }
+
+export function requireKotSender(user: AuthUser | null): boolean {
+  return requireOrderTaker(user) || user?.role === "kitchen";
+}
