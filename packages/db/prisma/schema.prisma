@@ -71,6 +71,12 @@ enum ShiftStatus {
   closed
 }
 
+enum BackupStatus {
+  running
+  success
+  failed
+}
+
 model Outlet {
   id                 String   @id @default(uuid()) @db.Uuid
   name               String
@@ -103,6 +109,8 @@ model Outlet {
   auditLogs      AuditLog[]
   shifts         Shift[]
   businessDays   BusinessDay[]
+  backupRuns     BackupRun[]
+  exports        ExportRecord[]
 
   @@map("outlets")
 }
@@ -145,6 +153,7 @@ model User {
   createdRefunds Refund[]
   shifts         Shift[]
   closedDays     BusinessDay[]
+  exports        ExportRecord[]
 
   @@unique([outletId, staffCode])
   @@index([outletId])
@@ -526,4 +535,44 @@ model AuditLog {
 
   @@index([outletId])
   @@map("audit_log")
+}
+
+model BackupRun {
+  id          String       @id @default(uuid()) @db.Uuid
+  outletId    String       @map("outlet_id") @db.Uuid
+  status      BackupStatus @default(running)
+  startedAt   DateTime     @map("started_at")
+  finishedAt  DateTime?    @map("finished_at")
+  fileName    String       @default("") @map("file_name")
+  sizeBytes   Int          @default(0) @map("size_bytes")
+  checksum    String       @default("")
+  error       String?
+  counts      Json?
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  outlet Outlet @relation(fields: [outletId], references: [id])
+
+  @@index([outletId])
+  @@map("backup_runs")
+}
+
+model ExportRecord {
+  id              String   @id @default(uuid()) @db.Uuid
+  outletId        String   @map("outlet_id") @db.Uuid
+  createdByUserId String   @map("created_by_user_id") @db.Uuid
+  format          String
+  rangeFrom       String   @map("range_from")
+  rangeTo         String   @map("range_to")
+  dataTypes       Json     @map("data_types")
+  fileName        String   @map("file_name")
+  filePath        String   @map("file_path")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  outlet    Outlet @relation(fields: [outletId], references: [id])
+  createdBy User   @relation(fields: [createdByUserId], references: [id])
+
+  @@index([outletId])
+  @@map("exports")
 }

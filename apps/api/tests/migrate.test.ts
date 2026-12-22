@@ -28,6 +28,8 @@ const EXPECTED_TABLES = [
   "audit_log",
   "shifts",
   "business_days",
+  "backup_runs",
+  "exports",
 ];
 
 describe("migration", () => {

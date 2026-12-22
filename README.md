@@ -19,6 +19,19 @@ Edit both `.env` files so `DATABASE_URL` includes your local PostgreSQL username
 
 The API also reads `OUTLET_CODE`, `SESSION_TTL_HOURS`, `PIN_LOCKOUT_ATTEMPTS`, and `PIN_LOCKOUT_MINUTES` from the root `.env`.
 
+Backups also read `BACKUP_KEY` (64 hex characters), `BACKUP_DIR` (default `~/POS_TFD_backups`), `BACKUP_KEEP_DAYS` (default 14), and `BACKUP_HOUR` (default 2, machine local time). Exports read `EXPORT_DIR` (default `~/POS_TFD_exports`).
+
+Install the PostgreSQL client tools on a Mac if `pg_dump` is missing:
+
+```bash
+brew install libpq
+brew link --force libpq
+```
+
+`psql`, `createdb`, `dropdb`, `pg_dump`, and `pg_restore` must be on your `PATH`. The Mac `zip` command is used for exports. No extra npm package is required.
+
+The server should be on a UPS. Leave PostgreSQL `fsync` on (the default). Do not set `fsync = off`.
+
 ## Install
 
 ```bash
@@ -78,13 +91,50 @@ Login page: [http://localhost:3000](http://localhost:3000)
 
 Tap a staff name and enter the PIN from the seed output. Managers and owners open menu management. Waiters and cashiers open the table map. Stall orders use [http://localhost:3000/stall](http://localhost:3000/stall). Generate a bill from the order screen. Cashiers take payment on the bill screen after opening a shift at [http://localhost:3000/shift](http://localhost:3000/shift). Managers close the day at [http://localhost:3000/manager/day-end](http://localhost:3000/manager/day-end) and view the audit log at [http://localhost:3000/manager/audit](http://localhost:3000/manager/audit). The web app proxies `/api/*` to the local API on port 3001.
 
+## Backup and restore
+
+Create a key once and put it in the root `.env`:
+
+```bash
+openssl rand -hex 32
+```
+
+Write a backup of the live database:
+
+```bash
+npm run backup
+```
+
+Restore that file into a new empty database. This refuses `pos_dev` and any database that already exists:
+
+```bash
+npm run restore -- ~/POS_TFD_backups/YOUR_FILE.dump.gz.enc pos_restore
+```
+
+The worker runs the same backup when the local hour equals `BACKUP_HOUR`:
+
+```bash
+npm run start:worker
+```
+
+## Export
+
+Managers and owners create an export from [http://localhost:3000/manager/exports](http://localhost:3000/manager/exports) with manager PIN `1002`. CSV columns are listed in `docs/export-format.md`.
+
+```bash
+curl -sS -X POST http://127.0.0.1:3001/exports \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"from":"2026-12-01","to":"2026-12-31","types":["sales","payments"],"format":"csv","managerPin":"1002"}'
+```
+
 ## Worker
 
 ```bash
 npm run start:worker
 ```
 
-The worker polls queued print jobs and sends ESC/POS to each printer over TCP port 9100.
+The worker polls queued print jobs and sends ESC/POS to each printer over TCP port 9100. It also waits until `BACKUP_HOUR` and then runs the backup command.
 
 To test a real printer, set its IP on the matching `printers` row, for example:
 
@@ -100,4 +150,4 @@ Then queue a bill print from the bill screen, or send a KOT, and watch the worke
 npm test
 ```
 
-Tests use `TEST_DATABASE_URL`, apply migrations on a clean database, run the seed twice, call `GET /health`, and cover PIN login, menu rules, orders, billing, manager approvals, shifts, day-end close, KOT rendering, print retries, reprints, and the cash drawer.
+Tests use `TEST_DATABASE_URL`, apply migrations on a clean database, run the seed twice, call `GET /health`, and cover PIN login, menu rules, orders, billing, manager approvals, shifts, day-end close, KOT rendering, print retries, reprints, the cash drawer, encrypted backup restore, interrupted billing transactions, and exports.

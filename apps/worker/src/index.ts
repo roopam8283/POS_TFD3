@@ -1,4 +1,5 @@
 import { prisma } from "@pos/db";
+import { startBackupSchedule } from "./backup.js";
 import { processQueueOnce } from "./queue.js";
 
 const POLL_MS = 500;
@@ -17,4 +18,5 @@ async function loop(): Promise<void> {
 }
 
 console.log("Print worker started.");
+startBackupSchedule();
 void loop();

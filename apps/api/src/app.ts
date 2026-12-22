@@ -2,8 +2,10 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { registerAuth } from "./plugins/auth.js";
 import { registerAuditRoutes } from "./routes/audit.js";
 import { registerAuthRoutes } from "./routes/auth.js";
+import { registerBackupRoutes } from "./routes/backups.js";
 import { registerBillRoutes } from "./routes/bills.js";
 import { registerDayEndRoutes } from "./routes/day-end.js";
+import { registerExportRoutes } from "./routes/exports.js";
 import { registerFloorRoutes } from "./routes/floor.js";
 import { registerMenuRoutes } from "./routes/menu.js";
 import { registerOrderRoutes } from "./routes/orders.js";
@@ -31,6 +33,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerShiftRoutes(app, deps);
   await registerDayEndRoutes(app, deps);
   await registerAuditRoutes(app, deps);
+  await registerBackupRoutes(app, deps);
+  await registerExportRoutes(app, deps);
 
   return app;
 }
