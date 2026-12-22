@@ -196,6 +196,7 @@ export function createExport(body: {
   to?: string;
   types: string[];
   format: "csv" | "json";
+  approverUserId: string;
   managerPin: string;
 }): Promise<{ export: { id: string; fileName: string } }> {
   return apiRequest("/exports", {

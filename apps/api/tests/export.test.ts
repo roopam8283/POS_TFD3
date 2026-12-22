@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
@@ -44,17 +44,21 @@ describe("export", () => {
     await prisma.$disconnect();
   });
 
-  async function login(role: string, pin: string): Promise<string> {
+  async function staffId(role: string): Promise<string> {
     const staffResponse = await app.inject({ method: "GET", url: "/auth/staff" });
     const staff = (staffResponse.json() as { staff: StaffMember[] }).staff;
     const member = staff.find((row) => row.role === role);
     if (!member) {
       throw new Error(`Missing ${role}`);
     }
+    return member.id;
+  }
+
+  async function login(role: string, pin: string): Promise<string> {
     const response = await app.inject({
       method: "POST",
       url: "/auth/login",
-      payload: { userId: member.id, pin },
+      payload: { userId: await staffId(role), pin },
     });
     return (response.json() as { token: string }).token;
   }
@@ -137,6 +141,7 @@ describe("export", () => {
         to: today,
         types: ["payments"],
         format: "csv",
+        approverUserId: await staffId("manager"),
         managerPin: "0000",
       },
     });
@@ -151,17 +156,86 @@ describe("export", () => {
         to: today,
         types: ["sales", "payments"],
         format: "csv",
+        approverUserId: await staffId("manager"),
         managerPin: "1002",
       },
     });
     expect(created.statusCode).toBe(201);
     const audit = await prisma.auditLog.findFirst({
-      where: { action: "data_export" },
+      where: { action: "export_create" },
     });
     expect(audit?.detail).toMatchObject({
       format: "csv",
       range: { from: today, to: today },
     });
+  });
+
+  it("writes an approval audit entry and skips files when the PIN is rejected", async () => {
+    const manager = await login("manager", "1002");
+    const managerId = await staffId("manager");
+    const today = kolkataToday();
+    const exportDir = process.env.EXPORT_DIR;
+    if (!exportDir) {
+      throw new Error("Missing EXPORT_DIR");
+    }
+    const recordsBefore = await prisma.exportRecord.count();
+    const filesBefore = readdirSync(exportDir);
+
+    const rejected = await app.inject({
+      method: "POST",
+      url: "/exports",
+      headers: { authorization: `Bearer ${manager}` },
+      payload: {
+        from: today,
+        to: today,
+        types: ["sales", "payments"],
+        format: "csv",
+        approverUserId: managerId,
+        managerPin: "9999",
+      },
+    });
+    expect(rejected.statusCode).toBe(403);
+    expect(await prisma.exportRecord.count()).toBe(recordsBefore);
+    expect(readdirSync(exportDir)).toEqual(filesBefore);
+
+    const created = await app.inject({
+      method: "POST",
+      url: "/exports",
+      headers: { authorization: `Bearer ${manager}` },
+      payload: {
+        from: today,
+        to: today,
+        types: ["refunds", "menu_items"],
+        format: "json",
+        approverUserId: managerId,
+        managerPin: "1002",
+      },
+    });
+    expect(created.statusCode).toBe(201);
+    const exportId = (created.json() as { export: { id: string } }).export.id;
+    const audit = await prisma.auditLog.findFirst({
+      where: { action: "export_create", entityType: "export" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(audit?.actorUserId).toBe(managerId);
+    expect(audit?.detail).toMatchObject({
+      requestedByUserId: managerId,
+      approvedByUserId: managerId,
+      reason: "Create export",
+      selfApproval: true,
+      format: "json",
+      rangeFrom: today,
+      rangeTo: today,
+      range: { from: today, to: today },
+      types: ["refunds", "menu_items"],
+      newValues: {
+        format: "json",
+        rangeFrom: today,
+        rangeTo: today,
+        types: ["refunds", "menu_items"],
+      },
+    });
+    expect(exportId).toBeTruthy();
   });
 
   it("includes both ends of the range and matches the manifest", async () => {
@@ -180,6 +254,7 @@ describe("export", () => {
         to: "2020-01-01",
         types: ["sales", "payments"],
         format: "csv",
+        approverUserId: await staffId("manager"),
         managerPin: "1002",
       },
     });
@@ -199,6 +274,7 @@ describe("export", () => {
         to: today,
         types: ["sales", "payments"],
         format: "csv",
+        approverUserId: await staffId("manager"),
         managerPin: "1002",
       },
     });

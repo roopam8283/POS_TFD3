@@ -23,6 +23,7 @@ export type ApprovalInput = {
   entityId?: string;
   oldValues: Prisma.InputJsonValue;
   newValues: Prisma.InputJsonValue;
+  extraDetail?: Prisma.InputJsonObject;
 };
 
 export type ApprovedManager = {
@@ -124,6 +125,7 @@ export async function approveAction(
       entityType: input.entityType,
       entityId: input.entityId,
       detail: {
+        ...input.extraDetail,
         requestedByUserId: requester.id,
         approvedByUserId: approver.id,
         reason: input.reason,

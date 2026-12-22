@@ -10,6 +10,7 @@ import {
   isManagerRole,
   type ExportRow,
 } from "../../../lib/api";
+import { ApprovalPinPopup } from "../../../components/ApprovalPinPopup";
 import { clearSessionToken, getSessionToken } from "../../../lib/session";
 
 const TYPES = ["sales", "payments", "refunds", "menu_items"];
@@ -22,7 +23,7 @@ export default function ExportsPage() {
   const [to, setTo] = useState("");
   const [types, setTypes] = useState<string[]>(["sales", "payments"]);
   const [format, setFormat] = useState<"csv" | "json">("csv");
-  const [managerPin, setManagerPin] = useState("");
+  const [approvalOpen, setApprovalOpen] = useState(false);
   const [error, setError] = useState("");
 
   async function reload(): Promise<void> {
@@ -119,38 +120,42 @@ export default function ExportsPage() {
             </button>
           ))}
         </div>
-        <input
-          className="mb-3 min-h-12 w-full rounded-lg border px-3 text-lg"
-          placeholder="Manager PIN"
-          type="password"
-          value={managerPin}
-          onChange={(event) => setManagerPin(event.target.value)}
-        />
         <button
           type="button"
           className="min-h-14 w-full rounded-lg bg-stone-900 text-lg text-white"
-          onClick={() => {
-            void createExport({
-              month: month || undefined,
-              from: from || undefined,
-              to: to || undefined,
-              types,
-              format,
-              managerPin,
-            })
-              .then(() => reload())
-              .catch((exportError: unknown) => {
-                setError(
-                  exportError instanceof Error
-                    ? exportError.message
-                    : "Export failed",
-                );
-              });
-          }}
+          onClick={() => setApprovalOpen(true)}
         >
           Create export
         </button>
       </section>
+      <ApprovalPinPopup
+        open={approvalOpen}
+        title="Manager approval"
+        onCancel={() => setApprovalOpen(false)}
+        onApprove={(approved) => {
+          setApprovalOpen(false);
+          void createExport({
+            month: month || undefined,
+            from: from || undefined,
+            to: to || undefined,
+            types,
+            format,
+            approverUserId: approved.approverUserId,
+            managerPin: approved.managerPin,
+          })
+            .then(() => {
+              setError("");
+              return reload();
+            })
+            .catch((exportError: unknown) => {
+              setError(
+                exportError instanceof Error
+                  ? exportError.message
+                  : "Export failed",
+              );
+            });
+        }}
+      />
       <section className="space-y-3">
         {rows.map((row) => (
           <div key={row.id} className="rounded-lg bg-white p-4 shadow">

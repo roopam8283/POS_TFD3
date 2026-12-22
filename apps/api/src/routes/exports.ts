@@ -3,7 +3,8 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { AppDeps } from "../types.js";
 import { requireManager } from "../plugins/auth.js";
-import { findManagerByPin } from "../billing/manager-pin.js";
+import { ApprovalError, approveAction } from "../approvals/approve.js";
+import { approvalFields } from "../approvals/body.js";
 import { exportDirectory } from "../backup/config.js";
 import { monthRange } from "../export/dates.js";
 import {
@@ -21,7 +22,7 @@ const createSchema = z.object({
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   types: z.array(z.enum(DATA_TYPES)).min(1),
   format: z.enum(["csv", "json"]),
-  managerPin: z.string(),
+  ...approvalFields,
 });
 
 const idParamsSchema = z.object({ id: z.string().uuid() });
@@ -69,14 +70,6 @@ export async function registerExportRoutes(
       if (!body.success) {
         return reply.code(400).send({ error: "Invalid export" });
       }
-      const manager = await findManagerByPin(
-        deps.prisma,
-        user.outletId,
-        body.data.managerPin,
-      );
-      if (!manager) {
-        return reply.code(403).send({ error: "Manager PIN required" });
-      }
 
       let range: { from: string; to: string };
       try {
@@ -92,10 +85,39 @@ export async function registerExportRoutes(
           .send({ error: error instanceof Error ? error.message : "Invalid range" });
       }
 
+      const types = body.data.types as DataType[];
+      try {
+        await approveAction(deps.prisma, deps.config, user, {
+          approverUserId: body.data.approverUserId,
+          managerPin: body.data.managerPin,
+          action: "export_create",
+          reason: "Create export",
+          entityType: "export",
+          oldValues: {},
+          newValues: {
+            format: body.data.format,
+            rangeFrom: range.from,
+            rangeTo: range.to,
+            types,
+          },
+          extraDetail: {
+            format: body.data.format,
+            rangeFrom: range.from,
+            rangeTo: range.to,
+            range,
+            types,
+          },
+        });
+      } catch (error) {
+        if (error instanceof ApprovalError) {
+          return reply.code(error.statusCode).send({ error: error.message });
+        }
+        throw error;
+      }
+
       const outlet = await deps.prisma.outlet.findUniqueOrThrow({
         where: { id: user.outletId },
       });
-      const types = body.data.types as DataType[];
       const collected = await collectExport(
         deps.prisma,
         user.outletId,
@@ -117,36 +139,17 @@ export async function registerExportRoutes(
         files,
         manifest,
       );
-      const saved = await deps.prisma.$transaction(async (tx) => {
-        const row = await tx.exportRecord.create({
-          data: {
-            outletId: user.outletId,
-            createdByUserId: user.id,
-            format: body.data.format,
-            rangeFrom: range.from,
-            rangeTo: range.to,
-            dataTypes: types,
-            fileName,
-            filePath,
-          },
-        });
-        await tx.auditLog.create({
-          data: {
-            outletId: user.outletId,
-            actorUserId: manager.id,
-            action: "data_export",
-            entityType: "export",
-            entityId: row.id,
-            detail: {
-              requestedByUserId: user.id,
-              when: new Date().toISOString(),
-              range,
-              format: body.data.format,
-              types,
-            },
-          },
-        });
-        return row;
+      const saved = await deps.prisma.exportRecord.create({
+        data: {
+          outletId: user.outletId,
+          createdByUserId: user.id,
+          format: body.data.format,
+          rangeFrom: range.from,
+          rangeTo: range.to,
+          dataTypes: types,
+          fileName,
+          filePath,
+        },
       });
 
       return reply.code(201).send({
