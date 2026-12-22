@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   canTakeOrders,
+  canTakePayment,
   createOrder,
   fetchMe,
   fetchTables,
@@ -122,6 +123,15 @@ export default function TablesPage() {
           >
             Stall
           </button>
+          {user && canTakePayment(user.role) ? (
+            <button
+              type="button"
+              className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
+              onClick={() => router.push("/shift")}
+            >
+              Shift
+            </button>
+          ) : null}
           <button
             type="button"
             className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"

@@ -61,6 +61,11 @@ enum DiscountType {
   percent
 }
 
+enum ShiftStatus {
+  open
+  closed
+}
+
 model Outlet {
   id                 String   @id @default(uuid()) @db.Uuid
   name               String
@@ -89,6 +94,8 @@ model Outlet {
   printJobs      PrintJob[]
   outboxEvents   OutboxEvent[]
   auditLogs      AuditLog[]
+  shifts         Shift[]
+  businessDays   BusinessDay[]
 
   @@map("outlets")
 }
@@ -129,6 +136,8 @@ model User {
   auditLogs      AuditLog[]
   openedOrders   Order[]
   createdRefunds Refund[]
+  shifts         Shift[]
+  closedDays     BusinessDay[]
 
   @@unique([outletId, staffCode])
   @@index([outletId])
@@ -347,6 +356,7 @@ model Payment {
   outletId           String        @map("outlet_id") @db.Uuid
   orderId            String        @map("order_id") @db.Uuid
   billId             String        @map("bill_id") @db.Uuid
+  shiftId            String?       @map("shift_id") @db.Uuid
   method             PaymentMethod
   amountPaise        Int           @map("amount_paise")
   reference          String?
@@ -359,10 +369,12 @@ model Payment {
   outlet Outlet @relation(fields: [outletId], references: [id])
   order  Order  @relation(fields: [orderId], references: [id])
   bill   Bill   @relation(fields: [billId], references: [id])
+  shift  Shift? @relation(fields: [shiftId], references: [id])
 
   @@index([outletId])
   @@index([orderId])
   @@index([billId])
+  @@index([shiftId])
   @@map("payments")
 }
 
@@ -370,19 +382,65 @@ model Refund {
   id               String   @id @default(uuid()) @db.Uuid
   outletId         String   @map("outlet_id") @db.Uuid
   billId           String   @map("bill_id") @db.Uuid
-  amountPaise      Int      @map("amount_paise")
+  amountPaise      Int           @map("amount_paise")
+  method           PaymentMethod @default(cash)
+  shiftId          String?       @map("shift_id") @db.Uuid
   reason           String
-  createdByUserId  String   @map("created_by_user_id") @db.Uuid
+  createdByUserId  String        @map("created_by_user_id") @db.Uuid
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
 
   outlet    Outlet @relation(fields: [outletId], references: [id])
   bill      Bill   @relation(fields: [billId], references: [id])
   createdBy User   @relation(fields: [createdByUserId], references: [id])
+  shift     Shift? @relation(fields: [shiftId], references: [id])
 
   @@index([outletId])
   @@index([billId])
+  @@index([shiftId])
   @@map("refunds")
+}
+
+model Shift {
+  id                 String      @id @default(uuid()) @db.Uuid
+  outletId           String      @map("outlet_id") @db.Uuid
+  cashierUserId      String      @map("cashier_user_id") @db.Uuid
+  status             ShiftStatus @default(open)
+  openingCashPaise   Int         @map("opening_cash_paise")
+  countedCashPaise   Int?        @map("counted_cash_paise")
+  expectedCashPaise  Int?        @map("expected_cash_paise")
+  differencePaise    Int?        @map("difference_paise")
+  openedAt           DateTime    @default(now()) @map("opened_at")
+  closedAt           DateTime?   @map("closed_at")
+  createdAt          DateTime    @default(now()) @map("created_at")
+  updatedAt          DateTime    @updatedAt @map("updated_at")
+
+  outlet   Outlet    @relation(fields: [outletId], references: [id])
+  cashier  User      @relation(fields: [cashierUserId], references: [id])
+  payments Payment[]
+  refunds  Refund[]
+
+  @@index([outletId])
+  @@index([cashierUserId])
+  @@map("shifts")
+}
+
+model BusinessDay {
+  id             String   @id @default(uuid()) @db.Uuid
+  outletId       String   @map("outlet_id") @db.Uuid
+  businessDate   String   @map("business_date")
+  closedByUserId String   @map("closed_by_user_id") @db.Uuid
+  report         Json
+  closedAt       DateTime @default(now()) @map("closed_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  outlet   Outlet @relation(fields: [outletId], references: [id])
+  closedBy User   @relation(fields: [closedByUserId], references: [id])
+
+  @@unique([outletId, businessDate])
+  @@index([outletId])
+  @@map("business_days")
 }
 
 model PrintJob {

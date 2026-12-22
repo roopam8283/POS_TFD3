@@ -241,7 +241,13 @@ export function addOrderItem(
 export function updateOrderItem(
   orderId: string,
   itemId: string,
-  body: { quantity?: number; note?: string | null; reason?: string },
+  body: {
+    quantity?: number;
+    note?: string | null;
+    reason?: string;
+    approverUserId?: string;
+    managerPin?: string;
+  },
 ): Promise<{ order: OrderView }> {
   return apiRequest(`/orders/${orderId}/items/${itemId}`, {
     method: "PATCH",
@@ -348,6 +354,7 @@ export function applyDiscount(
     type: "flat" | "percent";
     value: number;
     reason: string;
+    approverUserId: string;
     managerPin: string;
   },
 ): Promise<{ ok: boolean; bill: BillView | null }> {
@@ -378,7 +385,13 @@ export function closeBill(billId: string): Promise<{ bill: BillView }> {
 
 export function refundBill(
   billId: string,
-  body: { amountPaise: number; reason: string; managerPin: string },
+  body: {
+    amountPaise: number;
+    method?: "cash" | "upi" | "card";
+    reason: string;
+    approverUserId: string;
+    managerPin: string;
+  },
 ): Promise<{ bill: BillView }> {
   return apiRequest(`/bills/${billId}/refunds`, {
     method: "POST",
@@ -390,4 +403,129 @@ export function printBill(
   billId: string,
 ): Promise<{ printJob: { id: string; status: string } }> {
   return apiRequest(`/bills/${billId}/print`, { method: "POST" });
+}
+
+export function reprintBill(
+  billId: string,
+  body: { reason: string; approverUserId: string; managerPin: string },
+): Promise<{ printJob: { id: string; status: string } }> {
+  return apiRequest(`/bills/${billId}/reprint`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function openCashDrawer(body: {
+  reason: string;
+  approverUserId: string;
+  managerPin: string;
+}): Promise<{ printJob: { id: string; status: string } }> {
+  return apiRequest("/cash-drawer/open", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function voidOrder(
+  orderId: string,
+  body: { reason: string; approverUserId: string; managerPin: string },
+): Promise<{ order: OrderView }> {
+  return apiRequest(`/orders/${orderId}/void`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export type ShiftView = {
+  id: string;
+  status: string;
+  openingCashPaise: number;
+  countedCashPaise: number | null;
+  expectedCashPaise: number | null;
+  differencePaise: number | null;
+};
+
+export function fetchCurrentShift(): Promise<{ shift: ShiftView | null }> {
+  return apiRequest("/shifts/current");
+}
+
+export function openShift(
+  openingCashPaise: number,
+): Promise<{ shift: ShiftView }> {
+  return apiRequest("/shifts/open", {
+    method: "POST",
+    body: JSON.stringify({ openingCashPaise }),
+  });
+}
+
+export function closeShift(
+  id: string,
+  countedCashPaise: number,
+): Promise<{ shift: ShiftView }> {
+  return apiRequest(`/shifts/${id}/close`, {
+    method: "POST",
+    body: JSON.stringify({ countedCashPaise }),
+  });
+}
+
+export type DayEndReport = {
+  businessDate: string;
+  billCount: number;
+  salesPaise: number;
+  discountPaise: number;
+  voidCount: number;
+  refundPaise: number;
+  byPaymentMode: Record<string, number>;
+  byTaxRate: Record<string, number>;
+  byZone: Record<string, number>;
+  byCategory: Record<string, number>;
+  shifts: Array<{
+    id: string;
+    expectedCashPaise: number;
+    countedCashPaise: number | null;
+    differencePaise: number | null;
+  }>;
+};
+
+export function fetchDayEnd(): Promise<{
+  closed: boolean;
+  report: DayEndReport;
+  blockers: {
+    openOrders: Array<{ id: string; orderNumber: string; status: string }>;
+    openShifts: Array<{ id: string }>;
+  };
+}> {
+  return apiRequest("/day-end");
+}
+
+export function closeDayEnd(): Promise<{ closed: boolean; report: DayEndReport }> {
+  return apiRequest("/day-end/close", { method: "POST" });
+}
+
+export function printDayEnd(): Promise<{ printJob: { id: string; status: string } }> {
+  return apiRequest("/day-end/print", { method: "POST" });
+}
+
+export type AuditEntry = {
+  id: string;
+  action: string;
+  entityType: string;
+  createdAt: string;
+  detail: unknown;
+  actor: { id: string; name: string; role: string } | null;
+};
+
+export function fetchAuditLog(query: {
+  from?: string;
+  to?: string;
+  userId?: string;
+  action?: string;
+}): Promise<{ entries: AuditEntry[] }> {
+  const params = new URLSearchParams();
+  if (query.from) params.set("from", query.from);
+  if (query.to) params.set("to", query.to);
+  if (query.userId) params.set("userId", query.userId);
+  if (query.action) params.set("action", query.action);
+  const suffix = params.toString() ? `?${params.toString()}` : "";
+  return apiRequest(`/audit-log${suffix}`);
 }

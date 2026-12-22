@@ -2,9 +2,9 @@ import type { OrderStatus } from "@pos/db";
 
 const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   open: ["kot_sent", "cancelled", "billed"],
-  kot_sent: ["served", "billed"],
-  served: ["billed"],
-  billed: ["paid"],
+  kot_sent: ["served", "billed", "void"],
+  served: ["billed", "void"],
+  billed: ["paid", "void"],
   paid: [],
   void: [],
   cancelled: [],

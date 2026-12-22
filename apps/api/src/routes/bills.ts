@@ -5,7 +5,10 @@ import type { AppDeps, AuthUser } from "../types.js";
 import { requireCashier, requireOrderTaker } from "../plugins/auth.js";
 import { calculateBill } from "../billing/calculate.js";
 import { financialYearLabel } from "../billing/financial-year.js";
-import { findManagerByPin } from "../billing/manager-pin.js";
+import { ApprovalError, approveAction } from "../approvals/approve.js";
+import { approvalFields } from "../approvals/body.js";
+import { assertDayOpen } from "../day-end/closed.js";
+import { requireOpenShift } from "../shifts/cash.js";
 import { writeOutbox } from "../orders/outbox.js";
 import {
   OrderRuleError,
@@ -19,7 +22,7 @@ const discountSchema = z.object({
   type: z.enum(["flat", "percent"]),
   value: z.number().int().nonnegative(),
   reason: z.string().trim().min(1),
-  managerPin: z.string(),
+  ...approvalFields,
 });
 
 const paymentSchema = z.object({
@@ -31,8 +34,9 @@ const paymentSchema = z.object({
 
 const refundSchema = z.object({
   amountPaise: z.number().int().positive(),
+  method: z.enum(["cash", "upi", "card"]).default("cash"),
   reason: z.string().trim().min(1),
-  managerPin: z.string(),
+  ...approvalFields,
 });
 
 type Tx = Prisma.TransactionClient;
@@ -44,7 +48,7 @@ type BillWithDetails = Bill & {
 };
 
 function sendRuleError(reply: FastifyReply, error: unknown): boolean {
-  if (error instanceof OrderRuleError) {
+  if (error instanceof OrderRuleError || error instanceof ApprovalError) {
     void reply.code(error.statusCode).send({ error: error.message });
     return true;
   }
@@ -212,6 +216,7 @@ export async function registerBillRoutes(
             return loadBill(tx, user.outletId, existing.id);
           }
 
+          await assertDayOpen(tx, user.outletId);
           const order = await tx.order.findFirst({
             where: { id: params.data.id, outletId: user.outletId },
             include: { items: true, zone: true },
@@ -335,16 +340,36 @@ export async function registerBillRoutes(
         return reply.code(400).send({ error: "Invalid discount" });
       }
 
-      const manager = await findManagerByPin(
-        deps.prisma,
-        user.outletId,
-        body.data.managerPin,
-      );
-      if (!manager) {
-        return reply.code(403).send({ error: "Manager PIN required" });
-      }
-
       try {
+        const existing = await deps.prisma.order.findFirst({
+          where: { id: params.data.id, outletId: user.outletId },
+          include: { bill: true },
+        });
+        if (!existing) {
+          throw new OrderRuleError(404, "Order not found");
+        }
+        await assertDayOpen(
+          deps.prisma,
+          user.outletId,
+          existing.bill?.createdAt ?? existing.createdAt,
+        );
+        await approveAction(deps.prisma, deps.config, user, {
+          approverUserId: body.data.approverUserId,
+          managerPin: body.data.managerPin,
+          action: "bill_discount",
+          reason: body.data.reason,
+          entityType: "order",
+          entityId: existing.id,
+          oldValues: {
+            discountType: existing.discountType,
+            discountValue: existing.discountValue,
+          },
+          newValues: {
+            discountType: body.data.type,
+            discountValue: body.data.value,
+          },
+        });
+
         const bill = await deps.prisma.$transaction(async (tx) => {
           const order = await tx.order.findFirst({
             where: { id: params.data.id, outletId: user.outletId },
@@ -363,21 +388,6 @@ export async function registerBillRoutes(
               discountType: body.data.type,
               discountValue: body.data.value,
               discountReason: body.data.reason,
-            },
-          });
-          await tx.auditLog.create({
-            data: {
-              outletId: user.outletId,
-              actorUserId: manager.id,
-              action: "bill_discount",
-              entityType: "order",
-              entityId: order.id,
-              detail: {
-                type: body.data.type,
-                value: body.data.value,
-                reason: body.data.reason,
-                requestedByUserId: user.id,
-              },
             },
           });
 
@@ -427,6 +437,13 @@ export async function registerBillRoutes(
       try {
         const bill = await deps.prisma.$transaction(async (tx) => {
           const current = await loadBill(tx, user.outletId, params.data.id);
+          await assertDayOpen(tx, user.outletId, current.createdAt);
+          let shift;
+          try {
+            shift = await requireOpenShift(tx, user.outletId, user.id);
+          } catch {
+            throw new OrderRuleError(409, "Open a shift before taking payment");
+          }
           if (current.status !== "open") {
             throw new OrderRuleError(409, "Bill is already paid");
           }
@@ -453,6 +470,7 @@ export async function registerBillRoutes(
               outletId: user.outletId,
               orderId: current.orderId,
               billId: current.id,
+              shiftId: shift.id,
               method: body.data.method,
               amountPaise: body.data.amountPaise,
               reference: body.data.reference,
@@ -495,6 +513,7 @@ export async function registerBillRoutes(
       try {
         const bill = await deps.prisma.$transaction(async (tx) => {
           const current = await loadBill(tx, user.outletId, params.data.id);
+          await assertDayOpen(tx, user.outletId, current.createdAt);
           if (current.status === "paid") {
             return current;
           }
@@ -549,16 +568,32 @@ export async function registerBillRoutes(
         return reply.code(400).send({ error: "Invalid refund" });
       }
 
-      const manager = await findManagerByPin(
-        deps.prisma,
-        user.outletId,
-        body.data.managerPin,
-      );
-      if (!manager) {
-        return reply.code(403).send({ error: "Manager PIN required" });
-      }
-
       try {
+        const currentBill = await loadBill(
+          deps.prisma,
+          user.outletId,
+          params.data.id,
+        );
+        await assertDayOpen(deps.prisma, user.outletId, currentBill.createdAt);
+        const manager = await approveAction(deps.prisma, deps.config, user, {
+          approverUserId: body.data.approverUserId,
+          managerPin: body.data.managerPin,
+          action: "bill_refund",
+          reason: body.data.reason,
+          entityType: "bill",
+          entityId: currentBill.id,
+          oldValues: {
+            refundedPaise: currentBill.refunds.reduce(
+              (sum, refund) => sum + refund.amountPaise,
+              0,
+            ),
+          },
+          newValues: {
+            amountPaise: body.data.amountPaise,
+            method: body.data.method,
+          },
+        });
+
         const bill = await deps.prisma.$transaction(async (tx) => {
           const current = await loadBill(tx, user.outletId, params.data.id);
           if (current.status !== "paid") {
@@ -571,28 +606,22 @@ export async function registerBillRoutes(
           if (refunded + body.data.amountPaise > current.totalPaise) {
             throw new OrderRuleError(409, "Refund exceeds bill total");
           }
-          const refund = await tx.refund.create({
+          const openShift = await tx.shift.findFirst({
+            where: {
+              outletId: user.outletId,
+              cashierUserId: user.id,
+              status: "open",
+            },
+          });
+          await tx.refund.create({
             data: {
               outletId: user.outletId,
               billId: current.id,
               amountPaise: body.data.amountPaise,
+              method: body.data.method,
+              shiftId: openShift?.id,
               reason: body.data.reason,
               createdByUserId: manager.id,
-            },
-          });
-          await tx.auditLog.create({
-            data: {
-              outletId: user.outletId,
-              actorUserId: manager.id,
-              action: "bill_refund",
-              entityType: "refund",
-              entityId: refund.id,
-              detail: {
-                billId: current.id,
-                amountPaise: body.data.amountPaise,
-                reason: body.data.reason,
-                requestedByUserId: user.id,
-              },
             },
           });
           return loadBill(tx, user.outletId, current.id);

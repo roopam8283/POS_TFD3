@@ -211,6 +211,20 @@ export default function ManagerMenuPage() {
           </button>
           <button
             type="button"
+            className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
+            onClick={() => router.push("/manager/day-end")}
+          >
+            Day-end
+          </button>
+          <button
+            type="button"
+            className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
+            onClick={() => router.push("/manager/audit")}
+          >
+            Audit
+          </button>
+          <button
+            type="button"
             className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
             onClick={() => {
               void handleLogout();

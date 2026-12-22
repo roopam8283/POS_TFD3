@@ -3,6 +3,8 @@ import type { Order, OrderItem, Prisma } from "@pos/db";
 import { z } from "zod";
 import type { AppDeps, AuthUser } from "../types.js";
 import { requireOrderTaker } from "../plugins/auth.js";
+import { ApprovalError, approveAction } from "../approvals/approve.js";
+import { approvalFields } from "../approvals/body.js";
 import {
   OrderRuleError,
   assertEditable,
@@ -35,6 +37,13 @@ const patchItemSchema = z.object({
   quantity: z.number().int().min(0).optional(),
   note: z.string().trim().max(200).nullable().optional(),
   reason: z.string().trim().min(1).optional(),
+  approverUserId: z.string().uuid().optional(),
+  managerPin: z.string().optional(),
+});
+
+const voidSchema = z.object({
+  reason: z.string().trim().min(1),
+  ...approvalFields,
 });
 
 const reasonSchema = z.object({
@@ -79,7 +88,7 @@ async function requireOrdersRole(
 }
 
 function sendRuleError(reply: FastifyReply, error: unknown): boolean {
-  if (error instanceof OrderRuleError) {
+  if (error instanceof OrderRuleError || error instanceof ApprovalError) {
     void reply.code(error.statusCode).send({ error: error.message });
     return true;
   }
@@ -436,6 +445,33 @@ export async function registerOrderRoutes(
       }
 
       try {
+        const preview = await loadOrder(deps.prisma, user.outletId, params.data.id);
+        const previewItem = preview.items.find(
+          (row) => row.id === params.data.itemId,
+        );
+        const previewQty = body.data.quantity ?? previewItem?.quantity ?? 0;
+        if (
+          previewItem?.sentToKitchen &&
+          previewQty < previewItem.quantity
+        ) {
+          if (!body.data.reason) {
+            throw new OrderRuleError(400, "Reason is required");
+          }
+          if (!body.data.approverUserId || !body.data.managerPin) {
+            throw new ApprovalError(403, "Manager approval required");
+          }
+          await approveAction(deps.prisma, deps.config, user, {
+            approverUserId: body.data.approverUserId,
+            managerPin: body.data.managerPin,
+            action: "order_item_void",
+            reason: body.data.reason,
+            entityType: "order_item",
+            entityId: previewItem.id,
+            oldValues: { quantity: previewItem.quantity },
+            newValues: { quantity: previewQty },
+          });
+        }
+
         const order = await deps.prisma.$transaction(async (tx) => {
           const current = await loadOrder(tx, user.outletId, params.data.id);
           assertEditable(current.status);
@@ -692,6 +728,59 @@ export async function registerOrderRoutes(
             orderId: current.id,
           });
           return loadOrder(tx, user.outletId, current.id);
+        });
+
+        return { order: serializeOrder(order) };
+      } catch (error) {
+        if (sendRuleError(reply, error)) {
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.post(
+    "/orders/:id/void",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const user = await requireOrdersRole(request.authUser, reply);
+      if (!user) {
+        return;
+      }
+      const params = idParamsSchema.safeParse(request.params);
+      const body = voidSchema.safeParse(request.body);
+      if (!params.success || !body.success) {
+        return reply.code(400).send({ error: "Invalid void" });
+      }
+
+      try {
+        const current = await loadOrder(deps.prisma, user.outletId, params.data.id);
+        if (!current.items.some((item) => item.sentToKitchen)) {
+          throw new OrderRuleError(409, "Void is only for orders sent to the kitchen");
+        }
+        await approveAction(deps.prisma, deps.config, user, {
+          approverUserId: body.data.approverUserId,
+          managerPin: body.data.managerPin,
+          action: "order_void",
+          reason: body.data.reason,
+          entityType: "order",
+          entityId: current.id,
+          oldValues: { status: current.status },
+          newValues: { status: "void" },
+        });
+
+        const order = await deps.prisma.$transaction(async (tx) => {
+          const latest = await loadOrder(tx, user.outletId, params.data.id);
+          assertTransition(latest.status, "void");
+          await tx.order.update({
+            where: { id: latest.id },
+            data: { status: "void" },
+          });
+          await writeOutbox(tx, user.outletId, "order.voided", {
+            orderId: latest.id,
+          });
+          return loadOrder(tx, user.outletId, latest.id);
         });
 
         return { order: serializeOrder(order) };
