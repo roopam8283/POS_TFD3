@@ -161,6 +161,66 @@ export function deactivateMenuItem(
   return apiRequest(`/manager/items/${id}/deactivate`, { method: "POST" });
 }
 
+export type BackupStatus = {
+  alert: "failed" | "missing" | null;
+  last: {
+    status: string;
+    fileName: string;
+    sizeBytes: number;
+    error: string | null;
+    finishedAt: string | null;
+  } | null;
+};
+
+export function fetchBackupStatus(): Promise<BackupStatus> {
+  return apiRequest("/backups/status");
+}
+
+export type ExportRow = {
+  id: string;
+  format: string;
+  rangeFrom: string;
+  rangeTo: string;
+  dataTypes: string[];
+  fileName: string;
+  createdAt: string;
+};
+
+export function fetchExports(): Promise<{ exports: ExportRow[] }> {
+  return apiRequest("/exports");
+}
+
+export function createExport(body: {
+  month?: string;
+  from?: string;
+  to?: string;
+  types: string[];
+  format: "csv" | "json";
+  managerPin: string;
+}): Promise<{ export: { id: string; fileName: string } }> {
+  return apiRequest("/exports", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function downloadExport(id: string, fileName: string): Promise<void> {
+  const token = getSessionToken();
+  const response = await fetch(`/api/exports/${id}/download`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) {
+    throw new Error("Download failed");
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 export function isManagerRole(role: string): boolean {
   return role === "owner" || role === "manager";
 }

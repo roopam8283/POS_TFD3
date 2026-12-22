@@ -25,6 +25,8 @@ const EXPECTED_TABLES = [
   "print_jobs",
   "outbox_events",
   "audit_log",
+  "backup_runs",
+  "exports",
 ];
 
 describe("migration", () => {

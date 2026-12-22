@@ -6,6 +6,7 @@ import { requireCashier, requireOrderTaker } from "../plugins/auth.js";
 import { calculateBill } from "../billing/calculate.js";
 import { financialYearLabel } from "../billing/financial-year.js";
 import { findManagerByPin } from "../billing/manager-pin.js";
+import { throwIfFault } from "../billing/transaction-fault.js";
 import { writeOutbox } from "../orders/outbox.js";
 import {
   OrderRuleError,
@@ -253,6 +254,7 @@ export async function registerBillRoutes(
             where: { id: order.id },
             data: { status: "billed" },
           });
+          throwIfFault("bill");
           await writeOutbox(tx, user.outletId, "bill_created", {
             billId: created.id,
             orderId: order.id,
@@ -461,6 +463,7 @@ export async function registerBillRoutes(
               changePaise,
             },
           });
+          throwIfFault("payment");
           await writeOutbox(tx, user.outletId, "payment_added", {
             billId: current.id,
             method: body.data.method,
@@ -517,6 +520,7 @@ export async function registerBillRoutes(
             where: { id: current.orderId },
             data: { status: "paid" },
           });
+          throwIfFault("close");
           await writeOutbox(tx, user.outletId, "bill_paid", {
             billId: current.id,
             orderId: current.orderId,
