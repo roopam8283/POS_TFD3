@@ -3,6 +3,14 @@ export type AppConfig = {
   sessionTtlHours: number;
   pinLockoutAttempts: number;
   pinLockoutMinutes: number;
+  loginRateLimitIpMax: number;
+  loginRateLimitIpWindowMs: number;
+  loginRateLimitAccountMax: number;
+  loginRateLimitAccountWindowMs: number;
+  approvalRateLimitIpMax: number;
+  approvalRateLimitIpWindowMs: number;
+  approvalRateLimitAccountMax: number;
+  approvalRateLimitAccountWindowMs: number;
 };
 
 function readPositiveInt(name: string, fallback: number): number {
@@ -29,5 +37,31 @@ export function loadConfig(): AppConfig {
     sessionTtlHours: readPositiveInt("SESSION_TTL_HOURS", 12),
     pinLockoutAttempts: readPositiveInt("PIN_LOCKOUT_ATTEMPTS", 5),
     pinLockoutMinutes: readPositiveInt("PIN_LOCKOUT_MINUTES", 5),
+    loginRateLimitIpMax: readPositiveInt("LOGIN_RATE_LIMIT_IP_MAX", 60),
+    loginRateLimitIpWindowMs: readPositiveInt(
+      "LOGIN_RATE_LIMIT_IP_WINDOW_MS",
+      60_000,
+    ),
+    loginRateLimitAccountMax: readPositiveInt(
+      "LOGIN_RATE_LIMIT_ACCOUNT_MAX",
+      10,
+    ),
+    loginRateLimitAccountWindowMs: readPositiveInt(
+      "LOGIN_RATE_LIMIT_ACCOUNT_WINDOW_MS",
+      300_000,
+    ),
+    approvalRateLimitIpMax: readPositiveInt("APPROVAL_RATE_LIMIT_IP_MAX", 60),
+    approvalRateLimitIpWindowMs: readPositiveInt(
+      "APPROVAL_RATE_LIMIT_IP_WINDOW_MS",
+      60_000,
+    ),
+    approvalRateLimitAccountMax: readPositiveInt(
+      "APPROVAL_RATE_LIMIT_ACCOUNT_MAX",
+      10,
+    ),
+    approvalRateLimitAccountWindowMs: readPositiveInt(
+      "APPROVAL_RATE_LIMIT_ACCOUNT_WINDOW_MS",
+      300_000,
+    ),
   };
 }

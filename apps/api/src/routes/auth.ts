@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { AppDeps } from "../types.js";
+import { recordPinFailure } from "../auth/lockout.js";
 import { isValidPin, verifyPin } from "../auth/pin.js";
 import {
   createSessionToken,
@@ -83,32 +84,24 @@ export async function registerAuthRoutes(
 
     const pinOk = await verifyPin(pin, user.pinHash);
     if (!pinOk) {
-      const lockExpired =
-        user.lockedUntil !== null && user.lockedUntil.getTime() <= now.getTime();
-      const previousAttempts = lockExpired ? 0 : user.failedPinAttempts;
-      const failedPinAttempts = previousAttempts + 1;
-      const shouldLock = failedPinAttempts >= deps.config.pinLockoutAttempts;
-      const lockedUntil = shouldLock
-        ? new Date(now.getTime() + deps.config.pinLockoutMinutes * 60 * 1000)
-        : null;
+      const failure = await recordPinFailure(
+        deps.prisma,
+        user.id,
+        deps.config.pinLockoutAttempts,
+        deps.config.pinLockoutMinutes,
+        now,
+      );
+      await deps.prisma.auditLog.create({
+        data: {
+          outletId,
+          action: "login_failed",
+          entityType: "user",
+          entityId: user.id,
+          detail: { reason: "invalid_pin" },
+        },
+      });
 
-      await deps.prisma.$transaction([
-        deps.prisma.user.update({
-          where: { id: user.id },
-          data: { failedPinAttempts, lockedUntil },
-        }),
-        deps.prisma.auditLog.create({
-          data: {
-            outletId,
-            action: "login_failed",
-            entityType: "user",
-            entityId: user.id,
-            detail: { reason: "invalid_pin" },
-          },
-        }),
-      ]);
-
-      if (shouldLock) {
+      if (failure.locked) {
         return reply.code(423).send({ error: "Account locked" });
       }
       return reply.code(401).send({ error: "Invalid credentials" });

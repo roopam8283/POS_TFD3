@@ -391,4 +391,143 @@ describe("orders", () => {
       newValues: { quantity: 1 },
     });
   });
+
+  it("requires manager approval to delete a sent item", async () => {
+    const token = await login("waiter", "1004");
+    const zone = await prisma.zone.findFirstOrThrow({
+      where: { code: "outdoor_stall" },
+    });
+    const created = await app.inject({
+      method: "POST",
+      url: "/orders",
+      headers: { authorization: `Bearer ${token}` },
+      payload: { zoneId: zone.id },
+    });
+    expect(created.statusCode).toBe(201);
+    const orderId = (created.json() as OrderBody).order.id;
+    const chai = await prisma.menuItem.findFirstOrThrow({
+      where: { name: "Masala Chai" },
+    });
+    const added = await app.inject({
+      method: "POST",
+      url: `/orders/${orderId}/items`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: { menuItemId: chai.id, quantity: 2 },
+    });
+    const itemId = (added.json() as OrderBody).order.items[0]?.id;
+    await app.inject({
+      method: "POST",
+      url: `/orders/${orderId}/send`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+
+    const denied = await app.inject({
+      method: "DELETE",
+      url: `/orders/${orderId}/items/${itemId}`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: { reason: "Guest cancelled the plate" },
+    });
+    expect(denied.statusCode).toBe(403);
+
+    const staffResponse = await app.inject({ method: "GET", url: "/auth/staff" });
+    const manager = (
+      staffResponse.json() as { staff: Array<{ id: string; role: string }> }
+    ).staff.find((row) => row.role === "manager");
+    const removed = await app.inject({
+      method: "DELETE",
+      url: `/orders/${orderId}/items/${itemId}`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        reason: "Guest cancelled the plate",
+        approverUserId: manager?.id,
+        managerPin: "1002",
+      },
+    });
+    expect(removed.statusCode).toBe(200);
+    expect((removed.json() as OrderBody).order.items).toHaveLength(0);
+    const audit = await prisma.auditLog.findFirst({
+      where: { action: "order_item_void", entityId: itemId },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(audit).not.toBeNull();
+    expect(audit?.detail).toMatchObject({
+      reason: "Guest cancelled the plate",
+      oldValues: { quantity: 2 },
+      newValues: { quantity: 0 },
+    });
+  });
+
+  it("does not keep a void approval when the order is already paid", async () => {
+    const waiter = await login("waiter", "1004");
+    const cashier = await login("cashier", "1003");
+    const opened = await app.inject({
+      method: "POST",
+      url: "/shifts/open",
+      headers: { authorization: `Bearer ${cashier}` },
+      payload: { openingCashPaise: 100000 },
+    });
+    expect(opened.statusCode).toBe(201);
+    const zone = await prisma.zone.findFirstOrThrow({
+      where: { code: "outdoor_stall" },
+    });
+    const created = await app.inject({
+      method: "POST",
+      url: "/orders",
+      headers: { authorization: `Bearer ${waiter}` },
+      payload: { zoneId: zone.id },
+    });
+    const orderId = (created.json() as OrderBody).order.id;
+    const chai = await prisma.menuItem.findFirstOrThrow({
+      where: { name: "Masala Chai" },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/orders/${orderId}/items`,
+      headers: { authorization: `Bearer ${waiter}` },
+      payload: { menuItemId: chai.id, quantity: 1 },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/orders/${orderId}/send`,
+      headers: { authorization: `Bearer ${waiter}` },
+    });
+    const billed = await app.inject({
+      method: "POST",
+      url: `/orders/${orderId}/bill`,
+      headers: { authorization: `Bearer ${waiter}` },
+    });
+    const bill = (billed.json() as { bill: { id: string; totalPaise: number } })
+      .bill;
+    await app.inject({
+      method: "POST",
+      url: `/bills/${bill.id}/payments`,
+      headers: { authorization: `Bearer ${cashier}` },
+      payload: { method: "cash", amountPaise: bill.totalPaise },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/bills/${bill.id}/close`,
+      headers: { authorization: `Bearer ${cashier}` },
+    });
+
+    const staffResponse = await app.inject({ method: "GET", url: "/auth/staff" });
+    const manager = (
+      staffResponse.json() as { staff: Array<{ id: string; role: string }> }
+    ).staff.find((row) => row.role === "manager");
+    const denied = await app.inject({
+      method: "POST",
+      url: `/orders/${orderId}/void`,
+      headers: { authorization: `Bearer ${waiter}` },
+      payload: {
+        reason: "Too late",
+        approverUserId: manager?.id,
+        managerPin: "1002",
+      },
+    });
+    expect(denied.statusCode).toBe(409);
+    const audit = await prisma.auditLog.findFirst({
+      where: { action: "order_void", entityId: orderId },
+    });
+    expect(audit).toBeNull();
+  });
 });

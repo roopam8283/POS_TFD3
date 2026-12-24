@@ -49,11 +49,14 @@ describe("approvals", () => {
     return (response.json() as { token: string }).token;
   }
 
-  async function billedOrder(token: string) {
+  async function billedOrder(
+    token: string,
+    target: Awaited<ReturnType<typeof buildApp>> = app,
+  ) {
     const zone = await prisma.zone.findFirstOrThrow({
       where: { code: "outdoor_stall" },
     });
-    const created = await app.inject({
+    const created = await target.inject({
       method: "POST",
       url: "/orders",
       headers: { authorization: `Bearer ${token}` },
@@ -63,13 +66,13 @@ describe("approvals", () => {
     const chai = await prisma.menuItem.findFirstOrThrow({
       where: { name: "Masala Chai" },
     });
-    await app.inject({
+    await target.inject({
       method: "POST",
       url: `/orders/${orderId}/items`,
       headers: { authorization: `Bearer ${token}` },
       payload: { menuItemId: chai.id, quantity: 1 },
     });
-    const billed = await app.inject({
+    const billed = await target.inject({
       method: "POST",
       url: `/orders/${orderId}/bill`,
       headers: { authorization: `Bearer ${token}` },
@@ -145,5 +148,73 @@ describe("approvals", () => {
       where: { id: managerId },
     });
     expect(manager.failedPinAttempts).toBeGreaterThan(0);
+  });
+
+  it("rate limits approvals by IP and by approver account", async () => {
+    const limited = await buildApp({
+      prisma,
+      config: {
+        ...loadConfig(),
+        approvalRateLimitIpMax: 3,
+        approvalRateLimitAccountMax: 2,
+      },
+    });
+    try {
+      const waiterLogin = await limited.inject({
+        method: "POST",
+        url: "/auth/login",
+        payload: { userId: await staffId("waiter"), pin: "1004" },
+      });
+      const waiter = (waiterLogin.json() as { token: string }).token;
+      const managerId = await staffId("manager");
+      const ownerId = await staffId("owner");
+      const { orderId } = await billedOrder(waiter, limited);
+
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const denied = await limited.inject({
+          method: "POST",
+          url: `/orders/${orderId}/discount`,
+          headers: { authorization: `Bearer ${waiter}` },
+          payload: {
+            type: "flat",
+            value: 100,
+            reason: "No",
+            approverUserId: managerId,
+            managerPin: "9999",
+          },
+        });
+        expect(denied.statusCode).toBe(403);
+      }
+
+      const accountLimited = await limited.inject({
+        method: "POST",
+        url: `/orders/${orderId}/discount`,
+        headers: { authorization: `Bearer ${waiter}` },
+        payload: {
+          type: "flat",
+          value: 100,
+          reason: "No",
+          approverUserId: managerId,
+          managerPin: "9999",
+        },
+      });
+      expect(accountLimited.statusCode).toBe(429);
+
+      const ipLimited = await limited.inject({
+        method: "POST",
+        url: `/orders/${orderId}/discount`,
+        headers: { authorization: `Bearer ${waiter}` },
+        payload: {
+          type: "flat",
+          value: 100,
+          reason: "No",
+          approverUserId: ownerId,
+          managerPin: "9999",
+        },
+      });
+      expect(ipLimited.statusCode).toBe(429);
+    } finally {
+      await limited.close();
+    }
   });
 });

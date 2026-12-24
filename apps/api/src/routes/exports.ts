@@ -1,9 +1,15 @@
-import { createReadStream } from "node:fs";
+import { createReadStream, existsSync, realpathSync } from "node:fs";
+import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { AppDeps } from "../types.js";
 import { requireManager } from "../plugins/auth.js";
-import { ApprovalError, approveAction } from "../approvals/approve.js";
+import {
+  ApprovalError,
+  recordApproval,
+  verifyApproval,
+} from "../approvals/approve.js";
+import { throwIfFault } from "../billing/transaction-fault.js";
 import { approvalFields } from "../approvals/body.js";
 import { exportDirectory } from "../backup/config.js";
 import { monthRange } from "../export/dates.js";
@@ -86,27 +92,12 @@ export async function registerExportRoutes(
       }
 
       const types = body.data.types as DataType[];
+      let approved;
       try {
-        await approveAction(deps.prisma, deps.config, user, {
+        approved = await verifyApproval(deps.prisma, deps.config, user, {
           approverUserId: body.data.approverUserId,
           managerPin: body.data.managerPin,
           action: "export_create",
-          reason: "Create export",
-          entityType: "export",
-          oldValues: {},
-          newValues: {
-            format: body.data.format,
-            rangeFrom: range.from,
-            rangeTo: range.to,
-            types,
-          },
-          extraDetail: {
-            format: body.data.format,
-            rangeFrom: range.from,
-            rangeTo: range.to,
-            range,
-            types,
-          },
         });
       } catch (error) {
         if (error instanceof ApprovalError) {
@@ -139,17 +130,43 @@ export async function registerExportRoutes(
         files,
         manifest,
       );
-      const saved = await deps.prisma.exportRecord.create({
-        data: {
-          outletId: user.outletId,
-          createdByUserId: user.id,
-          format: body.data.format,
-          rangeFrom: range.from,
-          rangeTo: range.to,
-          dataTypes: types,
-          fileName,
-          filePath,
-        },
+      const saved = await deps.prisma.$transaction(async (tx) => {
+        const row = await tx.exportRecord.create({
+          data: {
+            outletId: user.outletId,
+            createdByUserId: user.id,
+            format: body.data.format,
+            rangeFrom: range.from,
+            rangeTo: range.to,
+            dataTypes: types,
+            fileName,
+            filePath,
+          },
+        });
+        await recordApproval(tx, user, approved, {
+          approverUserId: body.data.approverUserId,
+          managerPin: body.data.managerPin,
+          action: "export_create",
+          reason: "Create export",
+          entityType: "export",
+          entityId: row.id,
+          oldValues: {},
+          newValues: {
+            format: body.data.format,
+            rangeFrom: range.from,
+            rangeTo: range.to,
+            types,
+          },
+          extraDetail: {
+            format: body.data.format,
+            rangeFrom: range.from,
+            rangeTo: range.to,
+            range,
+            types,
+          },
+        });
+        throwIfFault("export");
+        return row;
       });
 
       return reply.code(201).send({
@@ -176,12 +193,31 @@ export async function registerExportRoutes(
       if (!row) {
         return reply.code(404).send({ error: "Export not found" });
       }
+
+      let exportRoot: string;
+      let resolvedPath: string;
+      try {
+        exportRoot = realpathSync(exportDirectory());
+        resolvedPath = realpathSync(row.filePath);
+      } catch {
+        return reply.code(404).send({ error: "Export not found" });
+      }
+      const rootPrefix = exportRoot.endsWith(path.sep)
+        ? exportRoot
+        : `${exportRoot}${path.sep}`;
+      if (resolvedPath !== exportRoot && !resolvedPath.startsWith(rootPrefix)) {
+        return reply.code(404).send({ error: "Export not found" });
+      }
+      if (!existsSync(resolvedPath)) {
+        return reply.code(404).send({ error: "Export not found" });
+      }
+
       reply.header("Content-Type", "application/zip");
       reply.header(
         "Content-Disposition",
         `attachment; filename="${row.fileName}"`,
       );
-      return reply.send(createReadStream(row.filePath));
+      return reply.send(createReadStream(resolvedPath));
     },
   );
 }

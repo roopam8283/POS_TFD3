@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app";
+import { setTransactionFault } from "../src/billing/transaction-fault";
 import { loadConfig } from "../src/config";
 import {
   TEST_DATABASE_URL,
@@ -273,6 +274,111 @@ describe("billing", () => {
       },
     });
     expect(allowed.statusCode).toBe(200);
+  });
+
+  it("blocks a waiter from refunding a paid bill", async () => {
+    const waiter = await login("waiter", "1004");
+    const cashier = await login("cashier", "1003");
+    await openShift(cashier);
+    const { bill } = await billedStallOrder(waiter);
+    await app.inject({
+      method: "POST",
+      url: `/bills/${bill.id}/payments`,
+      headers: { authorization: `Bearer ${cashier}` },
+      payload: { method: "cash", amountPaise: bill.totalPaise },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/bills/${bill.id}/close`,
+      headers: { authorization: `Bearer ${cashier}` },
+    });
+
+    const denied = await app.inject({
+      method: "POST",
+      url: `/bills/${bill.id}/refunds`,
+      headers: { authorization: `Bearer ${waiter}` },
+      payload: {
+        amountPaise: 100,
+        reason: "Wrong item",
+        approverUserId: await staffId("manager"),
+        managerPin: "1002",
+      },
+    });
+    expect(denied.statusCode).toBe(403);
+  });
+
+  it("does not keep a discount approval when the bill is already paid", async () => {
+    const waiter = await login("waiter", "1004");
+    const cashier = await login("cashier", "1003");
+    await openShift(cashier);
+    const { orderId, bill } = await billedStallOrder(waiter);
+    await app.inject({
+      method: "POST",
+      url: `/bills/${bill.id}/payments`,
+      headers: { authorization: `Bearer ${cashier}` },
+      payload: { method: "cash", amountPaise: bill.totalPaise },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/bills/${bill.id}/close`,
+      headers: { authorization: `Bearer ${cashier}` },
+    });
+
+    const denied = await app.inject({
+      method: "POST",
+      url: `/orders/${orderId}/discount`,
+      headers: { authorization: `Bearer ${waiter}` },
+      payload: {
+        type: "flat",
+        value: 100,
+        reason: "Too late",
+        approverUserId: await staffId("manager"),
+        managerPin: "1002",
+      },
+    });
+    expect(denied.statusCode).toBe(409);
+    const audit = await prisma.auditLog.findFirst({
+      where: { action: "bill_discount", entityId: orderId },
+    });
+    expect(audit).toBeNull();
+  });
+
+  it("rolls back a refund approval when the refund write fails", async () => {
+    const waiter = await login("waiter", "1004");
+    const cashier = await login("cashier", "1003");
+    await openShift(cashier);
+    const { bill } = await billedStallOrder(waiter);
+    await app.inject({
+      method: "POST",
+      url: `/bills/${bill.id}/payments`,
+      headers: { authorization: `Bearer ${cashier}` },
+      payload: { method: "cash", amountPaise: bill.totalPaise },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/bills/${bill.id}/close`,
+      headers: { authorization: `Bearer ${cashier}` },
+    });
+
+    setTransactionFault("refund");
+    const failed = await app.inject({
+      method: "POST",
+      url: `/bills/${bill.id}/refunds`,
+      headers: { authorization: `Bearer ${cashier}` },
+      payload: {
+        amountPaise: 100,
+        reason: "Wrong item",
+        approverUserId: await staffId("manager"),
+        managerPin: "1002",
+      },
+    });
+    expect(failed.statusCode).toBe(500);
+    const audit = await prisma.auditLog.findFirst({
+      where: { action: "bill_refund", entityId: bill.id },
+    });
+    expect(audit).toBeNull();
+    const refunds = await prisma.refund.count({ where: { billId: bill.id } });
+    expect(refunds).toBe(0);
   });
 
   it("writes bill and payment outbox events in the same flow", async () => {

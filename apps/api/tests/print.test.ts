@@ -313,4 +313,53 @@ describe("print service", () => {
     expect(cashJob.openDrawer).toBe(true);
     expect(upiJob.openDrawer).toBe(false);
   });
+
+  it("ignores openDrawer on reprint and requires approval to open the drawer", async () => {
+    const cashier = await login("cashier", "1003");
+    const manager = await login("manager", "1002");
+    const job = await prisma.printJob.findFirstOrThrow({
+      where: { jobType: "kot" },
+    });
+    const reprint = await app.inject({
+      method: "POST",
+      url: `/print-jobs/${job.id}/reprint`,
+      headers: { authorization: `Bearer ${cashier}` },
+      payload: { openDrawer: true },
+    });
+    expect(reprint.statusCode).toBe(200);
+    const reprintId = (reprint.json() as { job: { id: string } }).job.id;
+    const reprintRow = await prisma.printJob.findUniqueOrThrow({
+      where: { id: reprintId },
+    });
+    expect(reprintRow.openDrawer).toBe(false);
+
+    const denied = await app.inject({
+      method: "POST",
+      url: "/print-jobs/drawer",
+      headers: { authorization: `Bearer ${manager}` },
+      payload: {},
+    });
+    expect(denied.statusCode).toBe(400);
+
+    const staffResponse = await app.inject({ method: "GET", url: "/auth/staff" });
+    const managerStaff = (
+      staffResponse.json() as { staff: StaffMember[] }
+    ).staff.find((row) => row.role === "manager");
+    const opened = await app.inject({
+      method: "POST",
+      url: "/print-jobs/drawer",
+      headers: { authorization: `Bearer ${manager}` },
+      payload: {
+        reason: "Need change",
+        approverUserId: managerStaff?.id,
+        managerPin: "1002",
+      },
+    });
+    expect(opened.statusCode).toBe(200);
+    const drawerJob = await prisma.printJob.findFirstOrThrow({
+      where: { payload: { equals: { drawerOnly: true } } },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(drawerJob.openDrawer).toBe(true);
+  });
 });

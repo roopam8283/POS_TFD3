@@ -8,7 +8,12 @@ import {
 } from "../plugins/auth.js";
 import { enqueueBillJob } from "../print/enqueue.js";
 import { writeOutbox } from "../orders/outbox.js";
-import { ApprovalError, approveAction } from "../approvals/approve.js";
+import {
+  ApprovalError,
+  recordApproval,
+  verifyApproval,
+  type ApprovedManager,
+} from "../approvals/approve.js";
 import { approvalFields } from "../approvals/body.js";
 import { assertDayOpen } from "../day-end/closed.js";
 import { OrderRuleError } from "../orders/state.js";
@@ -74,14 +79,38 @@ async function approvePaidBillReprint(
     approverUserId?: string;
     managerPin?: string;
   },
-): Promise<void> {
+): Promise<ApprovedManager | null> {
   if (bill.status !== "paid") {
-    return;
+    return null;
   }
   if (!approval.reason || !approval.approverUserId || !approval.managerPin) {
     throw new ApprovalError(400, "Manager approval required");
   }
-  await approveAction(deps.prisma, deps.config, user, {
+  return verifyApproval(deps.prisma, deps.config, user, {
+    approverUserId: approval.approverUserId,
+    managerPin: approval.managerPin,
+    action: "bill_reprint",
+  });
+}
+
+async function recordPaidBillReprint(
+  tx: Parameters<typeof recordApproval>[0],
+  user: AuthUser,
+  bill: { id: string; status: string; billNumber: string },
+  approval: {
+    reason?: string;
+    approverUserId?: string;
+    managerPin?: string;
+  },
+  approved: ApprovedManager | null,
+): Promise<void> {
+  if (!approved || !approval.reason || !approval.approverUserId || !approval.managerPin) {
+    return;
+  }
+  if (bill.status !== "paid") {
+    throw new OrderRuleError(409, "Bill is no longer paid");
+  }
+  await recordApproval(tx, user, approved, {
     approverUserId: approval.approverUserId,
     managerPin: approval.managerPin,
     action: "bill_reprint",
@@ -183,30 +212,41 @@ export async function registerPrintRoutes(
 
       try {
         const payload = job.payload as { billId?: string };
+        let paidBill: { id: string; status: string; billNumber: string } | null =
+          null;
+        let approved: ApprovedManager | null = null;
         if (payload.billId) {
           const bill = await deps.prisma.bill.findFirst({
             where: { id: payload.billId, outletId: user.outletId },
           });
           if (bill) {
             await assertDayOpen(deps.prisma, user.outletId, bill.createdAt);
-            await approvePaidBillReprint(deps, user, bill, body.data);
+            paidBill = bill;
+            approved = await approvePaidBillReprint(deps, user, bill, body.data);
           }
         }
 
         const created = await deps.prisma.$transaction(async (tx) => {
+          if (paidBill) {
+            const latest = await tx.bill.findFirst({
+              where: { id: paidBill.id, outletId: user.outletId },
+            });
+            if (!latest) {
+              throw new OrderRuleError(404, "Bill not found");
+            }
+            await recordPaidBillReprint(tx, user, latest, body.data, approved);
+          }
           let renderedText = job.renderedText.includes("DUPLICATE")
             ? job.renderedText
             : `           DUPLICATE\n------------------------------------------\n${job.renderedText}`;
           let printerId = job.printerId;
-          let openDrawer = Boolean(body.data.openDrawer);
+          const openDrawer = false;
 
           if ((job.jobType === "bill" || job.jobType === "reprint") && payload.billId) {
             const billJob = await enqueueBillJob(tx, {
               outletId: user.outletId,
               billId: payload.billId,
-              openDrawer:
-                openDrawer ||
-                (requireManager(user) && Boolean(body.data.openDrawer)),
+              openDrawer: false,
               isDuplicate: true,
             });
             await tx.auditLog.create({
@@ -287,9 +327,16 @@ export async function registerPrintRoutes(
           return reply.code(404).send({ error: "Bill not found" });
         }
         await assertDayOpen(deps.prisma, user.outletId, bill.createdAt);
-        await approvePaidBillReprint(deps, user, bill, body.data);
+        const approved = await approvePaidBillReprint(deps, user, bill, body.data);
 
         const job = await deps.prisma.$transaction(async (tx) => {
+          const latest = await tx.bill.findFirst({
+            where: { id: bill.id, outletId: user.outletId },
+          });
+          if (!latest) {
+            throw new OrderRuleError(404, "Bill not found");
+          }
+          await recordPaidBillReprint(tx, user, latest, body.data, approved);
           const created = await enqueueBillJob(tx, {
             outletId: user.outletId,
             billId: bill.id,
@@ -320,23 +367,52 @@ export async function registerPrintRoutes(
       if (!requireManager(user) || !user) {
         return reply.code(403).send({ error: "Forbidden" });
       }
-      const printer = await deps.prisma.printer.findFirst({
-        where: { outletId: user.outletId, station: "counter", isActive: true },
-      });
-      const job = await deps.prisma.printJob.create({
-        data: {
-          outletId: user.outletId,
-          printerId: printer?.id,
-          jobType: "bill",
-          payload: { drawerOnly: true },
-          renderedText: "Cash drawer\n",
-          printerTarget: printer?.ipAddress,
-          openDrawer: true,
-          status: "queued",
-        },
-        include: { printer: true },
-      });
-      return { job: serializeJob(job) };
+      const body = drawerSchema.safeParse(request.body);
+      if (!body.success) {
+        return reply.code(400).send({ error: "Invalid drawer request" });
+      }
+
+      try {
+        const approved = await verifyApproval(deps.prisma, deps.config, user, {
+          approverUserId: body.data.approverUserId,
+          managerPin: body.data.managerPin,
+          action: "cash_drawer_open",
+        });
+        const printer = await deps.prisma.printer.findFirst({
+          where: { outletId: user.outletId, station: "counter", isActive: true },
+        });
+        const job = await deps.prisma.$transaction(async (tx) => {
+          await recordApproval(tx, user, approved, {
+            approverUserId: body.data.approverUserId,
+            managerPin: body.data.managerPin,
+            action: "cash_drawer_open",
+            reason: body.data.reason,
+            entityType: "outlet",
+            entityId: user.outletId,
+            oldValues: { drawer: "closed" },
+            newValues: { drawer: "open" },
+          });
+          return tx.printJob.create({
+            data: {
+              outletId: user.outletId,
+              printerId: printer?.id,
+              jobType: "bill",
+              payload: { drawerOnly: true },
+              renderedText: "Cash drawer\n",
+              printerTarget: printer?.ipAddress,
+              openDrawer: true,
+              status: "queued",
+            },
+            include: { printer: true },
+          });
+        });
+        return { job: serializeJob(job) };
+      } catch (error) {
+        if (error instanceof ApprovalError) {
+          return reply.code(error.statusCode).send({ error: error.message });
+        }
+        throw error;
+      }
     },
   );
 
@@ -354,30 +430,37 @@ export async function registerPrintRoutes(
       }
 
       try {
-        await approveAction(deps.prisma, deps.config, user, {
+        const approved = await verifyApproval(deps.prisma, deps.config, user, {
           approverUserId: body.data.approverUserId,
           managerPin: body.data.managerPin,
           action: "cash_drawer_open",
-          reason: body.data.reason,
-          entityType: "outlet",
-          entityId: user.outletId,
-          oldValues: { drawer: "closed" },
-          newValues: { drawer: "open" },
         });
         const printer = await deps.prisma.printer.findFirst({
           where: { outletId: user.outletId, station: "counter", isActive: true },
         });
-        const job = await deps.prisma.printJob.create({
-          data: {
-            outletId: user.outletId,
-            printerId: printer?.id,
-            jobType: "bill",
-            payload: { drawerOnly: true },
-            renderedText: "Cash drawer\n",
-            printerTarget: printer?.ipAddress,
-            openDrawer: true,
-            status: "queued",
-          },
+        const job = await deps.prisma.$transaction(async (tx) => {
+          await recordApproval(tx, user, approved, {
+            approverUserId: body.data.approverUserId,
+            managerPin: body.data.managerPin,
+            action: "cash_drawer_open",
+            reason: body.data.reason,
+            entityType: "outlet",
+            entityId: user.outletId,
+            oldValues: { drawer: "closed" },
+            newValues: { drawer: "open" },
+          });
+          return tx.printJob.create({
+            data: {
+              outletId: user.outletId,
+              printerId: printer?.id,
+              jobType: "bill",
+              payload: { drawerOnly: true },
+              renderedText: "Cash drawer\n",
+              printerTarget: printer?.ipAddress,
+              openDrawer: true,
+              status: "queued",
+            },
+          });
         });
         return { printJob: { id: job.id, status: job.status } };
       } catch (error) {

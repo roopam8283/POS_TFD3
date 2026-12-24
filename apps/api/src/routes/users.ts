@@ -37,6 +37,17 @@ export async function registerUserRoutes(
       if (!user) {
         return reply.code(404).send({ error: "User not found" });
       }
+      if (user.role === "owner" && actor.role !== "owner") {
+        return reply.code(403).send({ error: "Forbidden" });
+      }
+      if (user.role === "owner" && user.isActive) {
+        const activeOwners = await deps.prisma.user.count({
+          where: { outletId: actor.outletId, role: "owner", isActive: true },
+        });
+        if (activeOwners <= 1) {
+          return reply.code(409).send({ error: "Cannot deactivate the last owner" });
+        }
+      }
 
       await deps.prisma.user.update({
         where: { id: user.id },
@@ -71,6 +82,16 @@ export async function registerUserRoutes(
       });
       if (!user) {
         return reply.code(404).send({ error: "User not found" });
+      }
+      if (user.role === "owner" && actor.role !== "owner") {
+        return reply.code(403).send({ error: "Forbidden" });
+      }
+      if (
+        user.role === "manager" &&
+        user.id !== actor.id &&
+        actor.role !== "owner"
+      ) {
+        return reply.code(403).send({ error: "Forbidden" });
       }
 
       await deps.prisma.user.update({

@@ -1,4 +1,10 @@
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, {
+  type FastifyInstance,
+  type FastifyReply,
+  type FastifyRequest,
+  type preHandlerHookHandler,
+} from "fastify";
+import rateLimit from "@fastify/rate-limit";
 import { registerAuth } from "./plugins/auth.js";
 import { registerAuditRoutes } from "./routes/audit.js";
 import { registerAuthRoutes } from "./routes/auth.js";
@@ -14,9 +20,138 @@ import { registerShiftRoutes } from "./routes/shifts.js";
 import { registerUserRoutes } from "./routes/users.js";
 import type { AppDeps } from "./types.js";
 
+const APPROVAL_ROUTES = new Set([
+  "POST /exports",
+  "POST /orders/:id/discount",
+  "POST /bills/:id/refunds",
+  "PATCH /orders/:id/items/:itemId",
+  "DELETE /orders/:id/items/:itemId",
+  "POST /orders/:id/void",
+  "POST /print-jobs/:id/reprint",
+  "POST /bills/:id/reprint",
+  "POST /cash-drawer/open",
+  "POST /print-jobs/drawer",
+]);
+
+function bodyField(request: FastifyRequest, field: string): string {
+  const body = request.body;
+  if (!body || typeof body !== "object") {
+    return "unknown";
+  }
+  const value = (body as Record<string, unknown>)[field];
+  return typeof value === "string" && value !== "" ? value : "unknown";
+}
+
+function prependPreHandlers(
+  current: preHandlerHookHandler | preHandlerHookHandler[] | undefined,
+  extra: preHandlerHookHandler[],
+): preHandlerHookHandler[] {
+  const existing = current
+    ? Array.isArray(current)
+      ? current
+      : [current]
+    : [];
+  return [...extra, ...existing];
+}
+
 /** Build the Fastify app with health, PIN login, menu, floor, order, and bill routes. */
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
-  const app = Fastify({ logger: false });
+  const app = Fastify({
+    logger: false,
+    trustProxy: (address) =>
+      address === "127.0.0.1" ||
+      address === "::1" ||
+      address === "::ffff:127.0.0.1",
+  });
+
+  app.setErrorHandler((error, _request, reply) => {
+    const statusCode =
+      typeof error === "object" &&
+      error !== null &&
+      "statusCode" in error &&
+      typeof error.statusCode === "number"
+        ? error.statusCode
+        : 500;
+    if (statusCode >= 500) {
+      console.error(error);
+      void reply.code(500).send({ error: "Internal Server Error" });
+      return;
+    }
+    const message =
+      error instanceof Error
+        ? error.message
+        : typeof error === "object" &&
+            error !== null &&
+            "error" in error &&
+            typeof error.error === "string"
+          ? error.error
+          : "Request failed";
+    void reply.code(statusCode).send({ error: message });
+  });
+
+  await app.register(rateLimit, {
+    global: false,
+    hook: "preHandler",
+    errorResponseBuilder: () => ({ error: "Too many requests" }),
+  });
+
+  const loginIpLimit = app.createRateLimit({
+    max: deps.config.loginRateLimitIpMax,
+    timeWindow: deps.config.loginRateLimitIpWindowMs,
+    keyGenerator: (request) => `login-ip:${request.ip}`,
+  });
+  const loginAccountLimit = app.createRateLimit({
+    max: deps.config.loginRateLimitAccountMax,
+    timeWindow: deps.config.loginRateLimitAccountWindowMs,
+    keyGenerator: (request) => `login-account:${bodyField(request, "userId")}`,
+  });
+  const approvalIpLimit = app.createRateLimit({
+    max: deps.config.approvalRateLimitIpMax,
+    timeWindow: deps.config.approvalRateLimitIpWindowMs,
+    keyGenerator: (request) => `approval-ip:${request.ip}`,
+  });
+  const approvalAccountLimit = app.createRateLimit({
+    max: deps.config.approvalRateLimitAccountMax,
+    timeWindow: deps.config.approvalRateLimitAccountWindowMs,
+    keyGenerator: (request) =>
+      `approval-account:${bodyField(request, "approverUserId")}`,
+  });
+
+  function limitBy(
+    checks: Array<(request: FastifyRequest) => Promise<{ isAllowed: boolean; isExceeded?: boolean }>>,
+  ): preHandlerHookHandler {
+    return async (request, reply) => {
+      for (const check of checks) {
+        const result = await check(request);
+        if (!result.isAllowed && result.isExceeded) {
+          await reply.code(429).send({ error: "Too many requests" });
+          return;
+        }
+      }
+    };
+  }
+
+  const loginLimit = limitBy([loginIpLimit, loginAccountLimit]);
+  const approvalLimit = limitBy([approvalIpLimit, approvalAccountLimit]);
+
+  app.addHook("onRoute", (routeOptions) => {
+    const methods = Array.isArray(routeOptions.method)
+      ? routeOptions.method
+      : [routeOptions.method];
+    for (const method of methods) {
+      const key = `${method} ${routeOptions.url}`;
+      if (key === "POST /auth/login") {
+        routeOptions.preHandler = prependPreHandlers(routeOptions.preHandler, [
+          loginLimit,
+        ]);
+      }
+      if (APPROVAL_ROUTES.has(key)) {
+        routeOptions.preHandler = prependPreHandlers(routeOptions.preHandler, [
+          approvalLimit,
+        ]);
+      }
+    }
+  });
 
   app.get("/health", async () => {
     return { status: "OK" };

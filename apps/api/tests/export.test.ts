@@ -1,10 +1,11 @@
-import { mkdtempSync, readdirSync } from "node:fs";
+import { mkdtempSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app";
+import { setTransactionFault } from "../src/billing/transaction-fault";
 import { loadConfig } from "../src/config";
 import { readZipEntry } from "../src/export/build";
 import {
@@ -238,6 +239,32 @@ describe("export", () => {
     expect(exportId).toBeTruthy();
   });
 
+  it("rolls back an export approval when the export record write fails", async () => {
+    const manager = await login("manager", "1002");
+    const today = kolkataToday();
+    const before = await prisma.auditLog.count({
+      where: { action: "export_create" },
+    });
+    setTransactionFault("export");
+    const failed = await app.inject({
+      method: "POST",
+      url: "/exports",
+      headers: { authorization: `Bearer ${manager}` },
+      payload: {
+        from: today,
+        to: today,
+        types: ["payments"],
+        format: "csv",
+        approverUserId: await staffId("manager"),
+        managerPin: "1002",
+      },
+    });
+    expect(failed.statusCode).toBe(500);
+    expect(
+      await prisma.auditLog.count({ where: { action: "export_create" } }),
+    ).toBe(before);
+  });
+
   it("includes both ends of the range and matches the manifest", async () => {
     const waiter = await login("waiter", "1004");
     const cashier = await login("cashier", "1003");
@@ -293,5 +320,52 @@ describe("export", () => {
       expect(file.sha256).toBe(createHash("sha256").update(body).digest("hex"));
     }
     expect(payments).toContain("cash");
+  });
+
+  it("refuses export downloads outside EXPORT_DIR and 404s missing files", async () => {
+    const manager = await login("manager", "1002");
+    const today = kolkataToday();
+    const created = await app.inject({
+      method: "POST",
+      url: "/exports",
+      headers: { authorization: `Bearer ${manager}` },
+      payload: {
+        from: today,
+        to: today,
+        types: ["payments"],
+        format: "csv",
+        approverUserId: await staffId("manager"),
+        managerPin: "1002",
+      },
+    });
+    expect(created.statusCode).toBe(201);
+    const id = (created.json() as { export: { id: string } }).export.id;
+    const row = await prisma.exportRecord.findUniqueOrThrow({ where: { id } });
+
+    const outside = path.join(tmpdir(), `pos-export-outside-${Date.now()}.zip`);
+    writeFileSync(outside, "not-an-export");
+    await prisma.exportRecord.update({
+      where: { id },
+      data: { filePath: outside },
+    });
+    const escaped = await app.inject({
+      method: "GET",
+      url: `/exports/${id}/download`,
+      headers: { authorization: `Bearer ${manager}` },
+    });
+    expect(escaped.statusCode).toBe(404);
+    unlinkSync(outside);
+
+    await prisma.exportRecord.update({
+      where: { id },
+      data: { filePath: row.filePath },
+    });
+    unlinkSync(row.filePath);
+    const missing = await app.inject({
+      method: "GET",
+      url: `/exports/${id}/download`,
+      headers: { authorization: `Bearer ${manager}` },
+    });
+    expect(missing.statusCode).toBe(404);
   });
 });

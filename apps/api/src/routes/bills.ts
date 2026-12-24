@@ -6,7 +6,11 @@ import { requireCashier, requireOrderTaker } from "../plugins/auth.js";
 import { enqueueBillJob } from "../print/enqueue.js";
 import { calculateBill } from "../billing/calculate.js";
 import { financialYearLabel } from "../billing/financial-year.js";
-import { ApprovalError, approveAction } from "../approvals/approve.js";
+import {
+  ApprovalError,
+  recordApproval,
+  verifyApproval,
+} from "../approvals/approve.js";
 import { approvalFields } from "../approvals/body.js";
 import { assertDayOpen } from "../day-end/closed.js";
 import { requireOpenShift } from "../shifts/cash.js";
@@ -356,21 +360,10 @@ export async function registerBillRoutes(
           user.outletId,
           existing.bill?.createdAt ?? existing.createdAt,
         );
-        await approveAction(deps.prisma, deps.config, user, {
+        const approved = await verifyApproval(deps.prisma, deps.config, user, {
           approverUserId: body.data.approverUserId,
           managerPin: body.data.managerPin,
           action: "bill_discount",
-          reason: body.data.reason,
-          entityType: "order",
-          entityId: existing.id,
-          oldValues: {
-            discountType: existing.discountType,
-            discountValue: existing.discountValue,
-          },
-          newValues: {
-            discountType: body.data.type,
-            discountValue: body.data.value,
-          },
         });
 
         const bill = await deps.prisma.$transaction(async (tx) => {
@@ -384,6 +377,22 @@ export async function registerBillRoutes(
           if (order.status === "paid" || order.bill?.status === "paid") {
             throw new OrderRuleError(409, "Paid bills cannot be discounted");
           }
+          await recordApproval(tx, user, approved, {
+            approverUserId: body.data.approverUserId,
+            managerPin: body.data.managerPin,
+            action: "bill_discount",
+            reason: body.data.reason,
+            entityType: "order",
+            entityId: order.id,
+            oldValues: {
+              discountType: order.discountType,
+              discountValue: order.discountValue,
+            },
+            newValues: {
+              discountType: body.data.type,
+              discountValue: body.data.value,
+            },
+          });
 
           await tx.order.update({
             where: { id: order.id },
@@ -563,7 +572,7 @@ export async function registerBillRoutes(
     "/bills/:id/refunds",
     { preHandler: [app.authenticate] },
     async (request, reply) => {
-      const user = await requireBillViewer(request.authUser, reply);
+      const user = await requirePaymentRole(request.authUser, reply);
       if (!user) {
         return;
       }
@@ -580,23 +589,10 @@ export async function registerBillRoutes(
           params.data.id,
         );
         await assertDayOpen(deps.prisma, user.outletId, currentBill.createdAt);
-        const manager = await approveAction(deps.prisma, deps.config, user, {
+        const approved = await verifyApproval(deps.prisma, deps.config, user, {
           approverUserId: body.data.approverUserId,
           managerPin: body.data.managerPin,
           action: "bill_refund",
-          reason: body.data.reason,
-          entityType: "bill",
-          entityId: currentBill.id,
-          oldValues: {
-            refundedPaise: currentBill.refunds.reduce(
-              (sum, refund) => sum + refund.amountPaise,
-              0,
-            ),
-          },
-          newValues: {
-            amountPaise: body.data.amountPaise,
-            method: body.data.method,
-          },
         });
 
         const bill = await deps.prisma.$transaction(async (tx) => {
@@ -611,6 +607,19 @@ export async function registerBillRoutes(
           if (refunded + body.data.amountPaise > current.totalPaise) {
             throw new OrderRuleError(409, "Refund exceeds bill total");
           }
+          await recordApproval(tx, user, approved, {
+            approverUserId: body.data.approverUserId,
+            managerPin: body.data.managerPin,
+            action: "bill_refund",
+            reason: body.data.reason,
+            entityType: "bill",
+            entityId: current.id,
+            oldValues: { refundedPaise: refunded },
+            newValues: {
+              amountPaise: body.data.amountPaise,
+              method: body.data.method,
+            },
+          });
           const openShift = await tx.shift.findFirst({
             where: {
               outletId: user.outletId,
@@ -626,9 +635,10 @@ export async function registerBillRoutes(
               method: body.data.method,
               shiftId: openShift?.id,
               reason: body.data.reason,
-              createdByUserId: manager.id,
+              createdByUserId: approved.id,
             },
           });
+          throwIfFault("refund");
           return loadBill(tx, user.outletId, current.id);
         });
 

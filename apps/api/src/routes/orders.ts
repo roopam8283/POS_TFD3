@@ -3,7 +3,11 @@ import type { Order, OrderItem, Prisma } from "@pos/db";
 import { z } from "zod";
 import type { AppDeps, AuthUser } from "../types.js";
 import { requireKotSender, requireOrderTaker } from "../plugins/auth.js";
-import { ApprovalError, approveAction } from "../approvals/approve.js";
+import {
+  ApprovalError,
+  recordApproval,
+  verifyApproval,
+} from "../approvals/approve.js";
 import { approvalFields } from "../approvals/body.js";
 import { enqueueKotJobs } from "../print/enqueue.js";
 import {
@@ -49,6 +53,8 @@ const voidSchema = z.object({
 
 const reasonSchema = z.object({
   reason: z.string().trim().min(1).optional(),
+  approverUserId: z.string().uuid().optional(),
+  managerPin: z.string().optional(),
 });
 
 const transferSchema = z.object({
@@ -175,6 +181,73 @@ function nextBatchNumber(items: OrderItem[]): number {
     return Math.max(...unsent.map((item) => item.batchNumber));
   }
   return Math.max(...items.map((item) => item.batchNumber)) + 1;
+}
+
+async function applyItemPatch(
+  tx: Tx,
+  user: AuthUser,
+  current: OrderWithItems,
+  item: OrderItem,
+  body: {
+    quantity?: number;
+    note?: string | null;
+    reason?: string;
+  },
+  nextQuantity: number,
+): Promise<OrderWithItems> {
+  const reducing = nextQuantity < item.quantity;
+  if (item.sentToKitchen && nextQuantity > item.quantity) {
+    await tx.orderItem.create({
+      data: {
+        outletId: user.outletId,
+        orderId: current.id,
+        menuItemId: item.menuItemId,
+        itemName: item.itemName,
+        quantity: nextQuantity - item.quantity,
+        unitPricePaise: item.unitPricePaise,
+        taxRateBps: item.taxRateBps,
+        batchNumber: nextBatchNumber(current.items),
+        sentToKitchen: false,
+        note: body.note === undefined ? item.note : body.note,
+      },
+    });
+  } else if (nextQuantity === 0) {
+    if (item.sentToKitchen && body.reason) {
+      await writeSentItemAudit(tx, user, item, body.reason, item.quantity, 0);
+    }
+    await tx.orderItem.delete({ where: { id: item.id } });
+    await writeOutbox(tx, user.outletId, "order.item_removed", {
+      orderId: current.id,
+      itemId: item.id,
+    });
+    return loadOrder(tx, user.outletId, current.id);
+  } else {
+    await tx.orderItem.update({
+      where: { id: item.id },
+      data: {
+        quantity: nextQuantity,
+        note: body.note === undefined ? item.note : body.note,
+      },
+    });
+    if (item.sentToKitchen && reducing && body.reason) {
+      await writeSentItemAudit(
+        tx,
+        user,
+        item,
+        body.reason,
+        item.quantity,
+        nextQuantity,
+      );
+    }
+  }
+
+  await writeOutbox(tx, user.outletId, "order.item_changed", {
+    orderId: current.id,
+    itemId: item.id,
+    quantity: nextQuantity,
+  });
+
+  return loadOrder(tx, user.outletId, current.id);
 }
 
 async function writeSentItemAudit(
@@ -461,16 +534,35 @@ export async function registerOrderRoutes(
           if (!body.data.approverUserId || !body.data.managerPin) {
             throw new ApprovalError(403, "Manager approval required");
           }
-          await approveAction(deps.prisma, deps.config, user, {
+          const approved = await verifyApproval(deps.prisma, deps.config, user, {
             approverUserId: body.data.approverUserId,
             managerPin: body.data.managerPin,
             action: "order_item_void",
-            reason: body.data.reason,
-            entityType: "order_item",
-            entityId: previewItem.id,
-            oldValues: { quantity: previewItem.quantity },
-            newValues: { quantity: previewQty },
           });
+          const order = await deps.prisma.$transaction(async (tx) => {
+            const current = await loadOrder(tx, user.outletId, params.data.id);
+            assertEditable(current.status);
+            const item = current.items.find((row) => row.id === params.data.itemId);
+            if (!item) {
+              throw new OrderRuleError(404, "Order item not found");
+            }
+            const nextQuantity = body.data.quantity ?? item.quantity;
+            if (!item.sentToKitchen || nextQuantity >= item.quantity) {
+              throw new OrderRuleError(409, "Order item changed");
+            }
+            await recordApproval(tx, user, approved, {
+              approverUserId: body.data.approverUserId!,
+              managerPin: body.data.managerPin!,
+              action: "order_item_void",
+              reason: body.data.reason!,
+              entityType: "order_item",
+              entityId: item.id,
+              oldValues: { quantity: item.quantity },
+              newValues: { quantity: nextQuantity },
+            });
+            return applyItemPatch(tx, user, current, item, body.data, nextQuantity);
+          });
+          return { order: serializeOrder(order) };
         }
 
         const order = await deps.prisma.$transaction(async (tx) => {
@@ -486,66 +578,11 @@ export async function registerOrderRoutes(
           if (item.sentToKitchen && reducing && !body.data.reason) {
             throw new OrderRuleError(400, "Reason is required");
           }
-
-          if (item.sentToKitchen && nextQuantity > item.quantity) {
-            await tx.orderItem.create({
-              data: {
-                outletId: user.outletId,
-                orderId: current.id,
-                menuItemId: item.menuItemId,
-                itemName: item.itemName,
-                quantity: nextQuantity - item.quantity,
-                unitPricePaise: item.unitPricePaise,
-                taxRateBps: item.taxRateBps,
-                batchNumber: nextBatchNumber(current.items),
-                sentToKitchen: false,
-                note: body.data.note === undefined ? item.note : body.data.note,
-              },
-            });
-          } else if (nextQuantity === 0) {
-            if (item.sentToKitchen && body.data.reason) {
-              await writeSentItemAudit(
-                tx,
-                user,
-                item,
-                body.data.reason,
-                item.quantity,
-                0,
-              );
-            }
-            await tx.orderItem.delete({ where: { id: item.id } });
-            await writeOutbox(tx, user.outletId, "order.item_removed", {
-              orderId: current.id,
-              itemId: item.id,
-            });
-            return loadOrder(tx, user.outletId, current.id);
-          } else {
-            await tx.orderItem.update({
-              where: { id: item.id },
-              data: {
-                quantity: nextQuantity,
-                note: body.data.note === undefined ? item.note : body.data.note,
-              },
-            });
-            if (item.sentToKitchen && reducing && body.data.reason) {
-              await writeSentItemAudit(
-                tx,
-                user,
-                item,
-                body.data.reason,
-                item.quantity,
-                nextQuantity,
-              );
-            }
+          if (item.sentToKitchen && reducing) {
+            throw new ApprovalError(403, "Manager approval required");
           }
 
-          await writeOutbox(tx, user.outletId, "order.item_changed", {
-            orderId: current.id,
-            itemId: item.id,
-            quantity: nextQuantity,
-          });
-
-          return loadOrder(tx, user.outletId, current.id);
+          return applyItemPatch(tx, user, current, item, body.data, nextQuantity);
         });
 
         return { order: serializeOrder(order) };
@@ -573,6 +610,60 @@ export async function registerOrderRoutes(
       }
 
       try {
+        const preview = await loadOrder(deps.prisma, user.outletId, params.data.id);
+        const previewItem = preview.items.find(
+          (row) => row.id === params.data.itemId,
+        );
+        if (previewItem?.sentToKitchen) {
+          if (!body.data.reason) {
+            throw new OrderRuleError(400, "Reason is required");
+          }
+          if (!body.data.approverUserId || !body.data.managerPin) {
+            throw new ApprovalError(403, "Manager approval required");
+          }
+          const approved = await verifyApproval(deps.prisma, deps.config, user, {
+            approverUserId: body.data.approverUserId,
+            managerPin: body.data.managerPin,
+            action: "order_item_void",
+          });
+          const order = await deps.prisma.$transaction(async (tx) => {
+            const current = await loadOrder(tx, user.outletId, params.data.id);
+            assertEditable(current.status);
+            const item = current.items.find((row) => row.id === params.data.itemId);
+            if (!item) {
+              throw new OrderRuleError(404, "Order item not found");
+            }
+            if (!item.sentToKitchen) {
+              throw new OrderRuleError(409, "Order item changed");
+            }
+            await recordApproval(tx, user, approved, {
+              approverUserId: body.data.approverUserId!,
+              managerPin: body.data.managerPin!,
+              action: "order_item_void",
+              reason: body.data.reason!,
+              entityType: "order_item",
+              entityId: item.id,
+              oldValues: { quantity: item.quantity },
+              newValues: { quantity: 0 },
+            });
+            await writeSentItemAudit(
+              tx,
+              user,
+              item,
+              body.data.reason!,
+              item.quantity,
+              0,
+            );
+            await tx.orderItem.delete({ where: { id: item.id } });
+            await writeOutbox(tx, user.outletId, "order.item_removed", {
+              orderId: current.id,
+              itemId: item.id,
+            });
+            return loadOrder(tx, user.outletId, current.id);
+          });
+          return { order: serializeOrder(order) };
+        }
+
         const order = await deps.prisma.$transaction(async (tx) => {
           const current = await loadOrder(tx, user.outletId, params.data.id);
           assertEditable(current.status);
@@ -583,15 +674,8 @@ export async function registerOrderRoutes(
           if (item.sentToKitchen && !body.data.reason) {
             throw new OrderRuleError(400, "Reason is required");
           }
-          if (item.sentToKitchen && body.data.reason) {
-            await writeSentItemAudit(
-              tx,
-              user,
-              item,
-              body.data.reason,
-              item.quantity,
-              0,
-            );
+          if (item.sentToKitchen) {
+            throw new ApprovalError(403, "Manager approval required");
           }
           await tx.orderItem.delete({ where: { id: item.id } });
           await writeOutbox(tx, user.outletId, "order.item_removed", {
@@ -783,20 +867,28 @@ export async function registerOrderRoutes(
         if (!current.items.some((item) => item.sentToKitchen)) {
           throw new OrderRuleError(409, "Void is only for orders sent to the kitchen");
         }
-        await approveAction(deps.prisma, deps.config, user, {
+        const approved = await verifyApproval(deps.prisma, deps.config, user, {
           approverUserId: body.data.approverUserId,
           managerPin: body.data.managerPin,
           action: "order_void",
-          reason: body.data.reason,
-          entityType: "order",
-          entityId: current.id,
-          oldValues: { status: current.status },
-          newValues: { status: "void" },
         });
 
         const order = await deps.prisma.$transaction(async (tx) => {
           const latest = await loadOrder(tx, user.outletId, params.data.id);
+          if (!latest.items.some((item) => item.sentToKitchen)) {
+            throw new OrderRuleError(409, "Void is only for orders sent to the kitchen");
+          }
           assertTransition(latest.status, "void");
+          await recordApproval(tx, user, approved, {
+            approverUserId: body.data.approverUserId,
+            managerPin: body.data.managerPin,
+            action: "order_void",
+            reason: body.data.reason,
+            entityType: "order",
+            entityId: latest.id,
+            oldValues: { status: latest.status },
+            newValues: { status: "void" },
+          });
           await tx.order.update({
             where: { id: latest.id },
             data: { status: "void" },

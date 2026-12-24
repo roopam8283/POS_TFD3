@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient, UserRole } from "@pos/db";
 import type { AppConfig } from "../config.js";
 import type { AuthUser } from "../types.js";
+import { recordPinFailure } from "../auth/lockout.js";
 import { isValidPin, verifyPin } from "../auth/pin.js";
 
 type Tx = Prisma.TransactionClient;
@@ -30,19 +31,19 @@ export type ApprovedManager = {
   id: string;
   role: UserRole;
   selfApproval: boolean;
+  approvedAt: Date;
 };
 
 function isApproverRole(role: UserRole): boolean {
   return role === "owner" || role === "manager";
 }
 
-/** Verify a manager or owner PIN, apply login lockout, and write the audit row. */
-export async function approveAction(
+/** Verify a manager or owner PIN and apply login lockout. Does not write the success audit. */
+export async function verifyApproval(
   prisma: PrismaClient,
   config: AppConfig,
   requester: AuthUser,
-  input: ApprovalInput,
-  tx?: Tx,
+  input: Pick<ApprovalInput, "approverUserId" | "managerPin" | "action">,
 ): Promise<ApprovedManager> {
   if (!isValidPin(input.managerPin)) {
     throw new ApprovalError(400, "PIN must be at least 4 digits");
@@ -73,38 +74,29 @@ export async function approveAction(
 
   const pinOk = await verifyPin(input.managerPin, approver.pinHash);
   if (!pinOk) {
-    const lockExpired =
-      approver.lockedUntil !== null &&
-      approver.lockedUntil.getTime() <= now.getTime();
-    const previousAttempts = lockExpired ? 0 : approver.failedPinAttempts;
-    const failedPinAttempts = previousAttempts + 1;
-    const shouldLock = failedPinAttempts >= config.pinLockoutAttempts;
-    const lockedUntil = shouldLock
-      ? new Date(now.getTime() + config.pinLockoutMinutes * 60 * 1000)
-      : null;
-
-    await prisma.$transaction([
-      prisma.user.update({
-        where: { id: approver.id },
-        data: { failedPinAttempts, lockedUntil },
-      }),
-      prisma.auditLog.create({
-        data: {
-          outletId: requester.outletId,
-          actorUserId: approver.id,
-          action: "approval_failed",
-          entityType: "user",
-          entityId: approver.id,
-          detail: {
-            reason: "invalid_pin",
-            requestedByUserId: requester.id,
-            action: input.action,
-          },
+    const failure = await recordPinFailure(
+      prisma,
+      approver.id,
+      config.pinLockoutAttempts,
+      config.pinLockoutMinutes,
+      now,
+    );
+    await prisma.auditLog.create({
+      data: {
+        outletId: requester.outletId,
+        actorUserId: approver.id,
+        action: "approval_failed",
+        entityType: "user",
+        entityId: approver.id,
+        detail: {
+          reason: "invalid_pin",
+          requestedByUserId: requester.id,
+          action: input.action,
         },
-      }),
-    ]);
+      },
+    });
 
-    if (shouldLock) {
+    if (failure.locked) {
       throw new ApprovalError(423, "Account locked");
     }
     throw new ApprovalError(403, "Manager PIN required");
@@ -115,27 +107,57 @@ export async function approveAction(
     data: { failedPinAttempts: 0, lockedUntil: null },
   });
 
-  const selfApproval = approver.id === requester.id;
-  const db = tx ?? prisma;
-  await db.auditLog.create({
+  return {
+    id: approver.id,
+    role: approver.role,
+    selfApproval: approver.id === requester.id,
+    approvedAt: now,
+  };
+}
+
+/** Write the approval audit row on the mutation transaction. */
+export async function recordApproval(
+  tx: Tx,
+  requester: AuthUser,
+  approved: ApprovedManager,
+  input: ApprovalInput,
+): Promise<void> {
+  await tx.auditLog.create({
     data: {
       outletId: requester.outletId,
-      actorUserId: approver.id,
+      actorUserId: approved.id,
       action: input.action,
       entityType: input.entityType,
       entityId: input.entityId,
       detail: {
         ...input.extraDetail,
         requestedByUserId: requester.id,
-        approvedByUserId: approver.id,
+        approvedByUserId: approved.id,
         reason: input.reason,
-        approvedAt: now.toISOString(),
+        approvedAt: approved.approvedAt.toISOString(),
         oldValues: input.oldValues,
         newValues: input.newValues,
-        selfApproval,
+        selfApproval: approved.selfApproval,
       },
     },
   });
+}
 
-  return { id: approver.id, role: approver.role, selfApproval };
+/** Verify a manager PIN, then write the success audit on the given transaction. */
+export async function approveAction(
+  prisma: PrismaClient,
+  config: AppConfig,
+  requester: AuthUser,
+  input: ApprovalInput,
+  tx?: Tx,
+): Promise<ApprovedManager> {
+  const approved = await verifyApproval(prisma, config, requester, input);
+  if (tx) {
+    await recordApproval(tx, requester, approved, input);
+  } else {
+    await prisma.$transaction(async (inner) => {
+      await recordApproval(inner, requester, approved, input);
+    });
+  }
+  return approved;
 }
