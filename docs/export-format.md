@@ -35,6 +35,18 @@ One row per bill line. `tax_breakup` is a JSON string.
 
 `id`, `name`, `category_name`, `price_paise`, `tax_rate_bps`, `kitchen_station`, `is_active`, `is_sold_out`, `created_at`
 
+### bookings.csv
+
+`id`, `customer_name`, `customer_phone`, `event_type`, `hall_name`, `starts_at`, `ends_at`, `guest_count`, `package_per_plate_paise`, `status`, `created_at`
+
+Bookings are included when `starts_at` falls in the date range.
+
+### booking_payments.csv
+
+`id`, `booking_id`, `method`, `amount_paise`, `reference`, `notes`, `paid_at`, `created_at`
+
+Booking payments are included when `paid_at` falls in the date range.
+
 ## JSON
 
-The same records as a JSON array in `sales.json`, `payments.json`, `refunds.json`, or `menu_items.json`. `tax_breakup` stays an object.
+The same records as a JSON array in `sales.json`, `payments.json`, `refunds.json`, `menu_items.json`, `bookings.json`, or `booking_payments.json`. `tax_breakup` stays an object.

@@ -17,11 +17,14 @@ function homeForRole(role: string): string {
   if (isManagerRole(role)) {
     return "/manager/menu";
   }
-  if (role === "waiter" || role === "cashier") {
+  if (role === "cashier") {
+    return "/bookings";
+  }
+  if (role === "waiter") {
     return "/tables";
   }
   if (role === "front_desk") {
-    return "/rooms";
+    return "/bookings";
   }
   return "/menu";
 }

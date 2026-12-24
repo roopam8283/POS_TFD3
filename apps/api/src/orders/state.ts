@@ -50,7 +50,7 @@ export function canGenerateBill(
   status: OrderStatus,
   zoneCode: string,
 ): boolean {
-  if (zoneCode === "outdoor_stall") {
+  if (zoneCode === "outdoor_stall" || zoneCode === "banquet") {
     return status === "open" || status === "kot_sent" || status === "served";
   }
   return status === "kot_sent" || status === "served";

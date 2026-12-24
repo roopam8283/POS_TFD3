@@ -13,7 +13,14 @@ import {
 import { ApprovalPinPopup } from "../../../components/ApprovalPinPopup";
 import { clearSessionToken, getSessionToken } from "../../../lib/session";
 
-const TYPES = ["sales", "payments", "refunds", "menu_items"];
+const TYPES = [
+  "sales",
+  "payments",
+  "refunds",
+  "menu_items",
+  "bookings",
+  "booking_payments",
+];
 
 export default function ExportsPage() {
   const router = useRouter();

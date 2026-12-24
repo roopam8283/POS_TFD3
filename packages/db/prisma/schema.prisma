@@ -84,6 +84,13 @@ enum RoomStatus {
   out_of_service
 }
 
+enum BookingStatus {
+  enquiry
+  confirmed
+  completed
+  cancelled
+}
+
 model Outlet {
   id                 String   @id @default(uuid()) @db.Uuid
   name               String
@@ -93,6 +100,7 @@ model Outlet {
   roundToWholeRupee  Boolean  @default(true) @map("round_to_whole_rupee")
   taxPartAName       String   @default("CGST") @map("tax_part_a_name")
   taxPartBName       String   @default("SGST") @map("tax_part_b_name")
+  banquetBufferMinutes Int    @default(30) @map("banquet_buffer_minutes")
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")
 
@@ -105,6 +113,10 @@ model Outlet {
   tables         Table[]
   roomTypes      RoomType[]
   rooms          Room[]
+  bookings       Booking[]
+  bookingNotes   BookingNote[]
+  bookingPayments BookingPayment[]
+  bookingRefunds BookingRefund[]
   orders         Order[]
   orderItems     OrderItem[]
   kots           Kot[]
@@ -163,6 +175,11 @@ model User {
   shifts         Shift[]
   closedDays     BusinessDay[]
   exports        ExportRecord[]
+  createdBookings Booking[] @relation("BookingCreatedBy")
+  bookingNotes   BookingNote[]
+  bookingPayments BookingPayment[]
+  bookingRefunds BookingRefund[]
+  approvedBookingRefunds BookingRefund[] @relation("BookingRefundApprover")
 
   @@unique([outletId, staffCode])
   @@index([outletId])
@@ -254,9 +271,10 @@ model Table {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  outlet Outlet  @relation(fields: [outletId], references: [id])
-  zone   Zone    @relation(fields: [zoneId], references: [id])
-  orders Order[]
+  outlet   Outlet    @relation(fields: [outletId], references: [id])
+  zone     Zone      @relation(fields: [zoneId], references: [id])
+  orders   Order[]
+  bookings Booking[]
 
   @@unique([outletId, zoneId, name])
   @@index([outletId])
@@ -325,6 +343,7 @@ model Order {
   kots         Kot[]
   bill         Bill?
   payments     Payment[]
+  booking      Booking?
 
   @@unique([outletId, orderNumber])
   @@index([outletId])
@@ -388,6 +407,7 @@ model Bill {
   roundingPaise      Int        @map("rounding_paise")
   totalPaise         Int        @map("total_paise")
   taxBreakup         Json       @map("tax_breakup")
+  advanceDeductedPaise Int      @default(0) @map("advance_deducted_paise")
   status             BillStatus @default(open)
   createdAt          DateTime   @default(now()) @map("created_at")
   updatedAt          DateTime   @updatedAt @map("updated_at")
@@ -396,6 +416,7 @@ model Bill {
   order    Order     @relation(fields: [orderId], references: [id])
   payments Payment[]
   refunds  Refund[]
+  booking  Booking?
 
   @@unique([outletId, billNumber])
   @@index([outletId])
@@ -485,6 +506,8 @@ model Shift {
   cashier  User      @relation(fields: [cashierUserId], references: [id])
   payments Payment[]
   refunds  Refund[]
+  bookingPayments BookingPayment[]
+  bookingRefunds  BookingRefund[]
 
   @@index([outletId])
   @@index([cashierUserId])
@@ -625,4 +648,110 @@ model ExportRecord {
 
   @@index([outletId])
   @@map("exports")
+}
+
+model Booking {
+  id                   String        @id @default(uuid()) @db.Uuid
+  outletId             String        @map("outlet_id") @db.Uuid
+  tableId              String        @map("table_id") @db.Uuid
+  createdByUserId      String        @map("created_by_user_id") @db.Uuid
+  customerName         String        @map("customer_name")
+  customerPhone        String        @map("customer_phone")
+  eventType            String        @map("event_type")
+  startsAt             DateTime      @map("starts_at")
+  endsAt               DateTime      @map("ends_at")
+  guestCount           Int           @map("guest_count")
+  packagePerPlatePaise Int           @map("package_per_plate_paise")
+  packageTaxRateBps    Int           @map("package_tax_rate_bps")
+  notes                String        @default("")
+  specialRequests      String        @default("") @map("special_requests")
+  status               BookingStatus @default(enquiry)
+  orderId              String?       @unique @map("order_id") @db.Uuid
+  billId               String?       @unique @map("bill_id") @db.Uuid
+  createdAt            DateTime      @default(now()) @map("created_at")
+  updatedAt            DateTime      @updatedAt @map("updated_at")
+
+  outlet    Outlet           @relation(fields: [outletId], references: [id])
+  table     Table            @relation(fields: [tableId], references: [id])
+  createdBy User             @relation("BookingCreatedBy", fields: [createdByUserId], references: [id])
+  order     Order?           @relation(fields: [orderId], references: [id])
+  bill      Bill?            @relation(fields: [billId], references: [id])
+  noteRows  BookingNote[]
+  payments  BookingPayment[]
+  refunds   BookingRefund[]
+
+  @@index([outletId])
+  @@index([tableId])
+  @@index([startsAt])
+  @@map("bookings")
+}
+
+model BookingNote {
+  id           String   @id @default(uuid()) @db.Uuid
+  outletId     String   @map("outlet_id") @db.Uuid
+  bookingId    String   @map("booking_id") @db.Uuid
+  authorUserId String   @map("author_user_id") @db.Uuid
+  body         String
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  outlet  Outlet  @relation(fields: [outletId], references: [id])
+  booking Booking @relation(fields: [bookingId], references: [id])
+  author  User    @relation(fields: [authorUserId], references: [id])
+
+  @@index([outletId])
+  @@index([bookingId])
+  @@map("booking_notes")
+}
+
+model BookingPayment {
+  id              String        @id @default(uuid()) @db.Uuid
+  outletId        String        @map("outlet_id") @db.Uuid
+  bookingId       String        @map("booking_id") @db.Uuid
+  shiftId         String        @map("shift_id") @db.Uuid
+  createdByUserId String        @map("created_by_user_id") @db.Uuid
+  amountPaise     Int           @map("amount_paise")
+  method          PaymentMethod
+  reference       String?
+  notes           String        @default("")
+  paidAt          DateTime      @map("paid_at")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  outlet    Outlet          @relation(fields: [outletId], references: [id])
+  booking   Booking         @relation(fields: [bookingId], references: [id])
+  shift     Shift           @relation(fields: [shiftId], references: [id])
+  createdBy User            @relation(fields: [createdByUserId], references: [id])
+  refunds   BookingRefund[]
+
+  @@index([outletId])
+  @@index([bookingId])
+  @@index([shiftId])
+  @@map("booking_payments")
+}
+
+model BookingRefund {
+  id               String        @id @default(uuid()) @db.Uuid
+  outletId         String        @map("outlet_id") @db.Uuid
+  bookingId        String        @map("booking_id") @db.Uuid
+  bookingPaymentId String        @map("booking_payment_id") @db.Uuid
+  shiftId          String        @map("shift_id") @db.Uuid
+  createdByUserId  String        @map("created_by_user_id") @db.Uuid
+  approvedByUserId String        @map("approved_by_user_id") @db.Uuid
+  amountPaise      Int           @map("amount_paise")
+  method           PaymentMethod
+  reason           String
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  outlet         Outlet         @relation(fields: [outletId], references: [id])
+  booking        Booking        @relation(fields: [bookingId], references: [id])
+  bookingPayment BookingPayment @relation(fields: [bookingPaymentId], references: [id])
+  shift          Shift          @relation(fields: [shiftId], references: [id])
+  createdBy      User           @relation(fields: [createdByUserId], references: [id])
+  approvedBy     User           @relation("BookingRefundApprover", fields: [approvedByUserId], references: [id])
+
+  @@index([outletId])
+  @@index([bookingId])
+  @@map("booking_refunds")
 }

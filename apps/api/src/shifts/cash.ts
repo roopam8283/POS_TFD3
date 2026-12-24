@@ -16,10 +16,20 @@ export async function expectedCashPaise(
     where: { shiftId, method: "cash" },
     _sum: { amountPaise: true },
   });
+  const bookingPayments = await db.bookingPayment.aggregate({
+    where: { shiftId, method: "cash" },
+    _sum: { amountPaise: true },
+  });
+  const bookingRefunds = await db.bookingRefund.aggregate({
+    where: { shiftId, method: "cash" },
+    _sum: { amountPaise: true },
+  });
   return (
     openingCashPaise +
-    (payments._sum.amountPaise ?? 0) -
-    (refunds._sum.amountPaise ?? 0)
+    (payments._sum.amountPaise ?? 0) +
+    (bookingPayments._sum.amountPaise ?? 0) -
+    (refunds._sum.amountPaise ?? 0) -
+    (bookingRefunds._sum.amountPaise ?? 0)
   );
 }
 

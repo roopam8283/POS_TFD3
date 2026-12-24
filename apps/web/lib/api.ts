@@ -871,3 +871,198 @@ export function reprintPrintJob(id: string): Promise<{ job: PrintJobView }> {
     body: JSON.stringify({}),
   });
 }
+
+export type BookingStatus = "enquiry" | "confirmed" | "completed" | "cancelled";
+
+export type BookingView = {
+  id: string;
+  tableId: string;
+  hallName: string;
+  customerName: string;
+  customerPhone: string;
+  eventType: string;
+  startsAt: string;
+  endsAt: string;
+  guestCount: number;
+  packagePerPlatePaise: number;
+  packageTaxRateBps: number;
+  notes: string;
+  specialRequests: string;
+  status: BookingStatus;
+  orderId: string | null;
+  billId: string | null;
+  createdBy: { id: string; name: string };
+  advancePaise: number;
+  balancePaise: number;
+  noteHistory: Array<{
+    id: string;
+    body: string;
+    createdAt: string;
+    author: { id: string; name: string };
+  }>;
+  payments: Array<{
+    id: string;
+    amountPaise: number;
+    method: string;
+    reference: string | null;
+    notes: string;
+    paidAt: string;
+  }>;
+  refunds: Array<{
+    id: string;
+    amountPaise: number;
+    reason: string;
+    createdAt: string;
+  }>;
+};
+
+export function fetchBookings(): Promise<{ bookings: BookingView[] }> {
+  return apiRequest("/bookings");
+}
+
+export function fetchBookingCalendar(
+  from: string,
+  to: string,
+): Promise<{ bookings: BookingView[] }> {
+  return apiRequest(`/bookings/calendar?from=${from}&to=${to}`);
+}
+
+export function fetchBooking(id: string): Promise<{ booking: BookingView }> {
+  return apiRequest(`/bookings/${id}`);
+}
+
+export function createBooking(body: {
+  tableId: string;
+  customerName: string;
+  customerPhone: string;
+  eventType: string;
+  startsAt: string;
+  endsAt: string;
+  guestCount: number;
+  packagePerPlatePaise: number;
+  notes?: string;
+  specialRequests?: string;
+}): Promise<{ booking: BookingView }> {
+  return apiRequest("/bookings", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function updateBooking(
+  id: string,
+  body: Record<string, unknown>,
+): Promise<{ booking: BookingView }> {
+  return apiRequest(`/bookings/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export function confirmBooking(id: string): Promise<{ booking: BookingView }> {
+  return apiRequest(`/bookings/${id}/confirm`, { method: "POST" });
+}
+
+export function cancelBooking(
+  id: string,
+  reason: string,
+): Promise<{ booking: BookingView }> {
+  return apiRequest(`/bookings/${id}/cancel`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export function addBookingNote(
+  id: string,
+  body: string,
+): Promise<{ booking: BookingView }> {
+  return apiRequest(`/bookings/${id}/notes`, {
+    method: "POST",
+    body: JSON.stringify({ body }),
+  });
+}
+
+export function addBookingPayment(
+  id: string,
+  body: {
+    amountPaise: number;
+    method: "cash" | "upi" | "card";
+    reference?: string;
+    notes?: string;
+  },
+): Promise<{ booking: BookingView }> {
+  return apiRequest(`/bookings/${id}/payments`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function refundBookingAdvance(
+  id: string,
+  body: {
+    bookingPaymentId: string;
+    amountPaise: number;
+    reason: string;
+    approverUserId: string;
+    managerPin: string;
+  },
+): Promise<{ booking: BookingView }> {
+  return apiRequest(`/bookings/${id}/refunds`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function openBookingEventOrder(
+  id: string,
+): Promise<{ orderId: string }> {
+  return apiRequest(`/bookings/${id}/event-order`, { method: "POST" });
+}
+
+export function updateBookingGuests(
+  id: string,
+  body: {
+    guestCount: number;
+    approverUserId?: string;
+    managerPin?: string;
+    reason?: string;
+  },
+): Promise<{ booking: BookingView }> {
+  return apiRequest(`/bookings/${id}/guests`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export function printBookingSheet(
+  id: string,
+): Promise<{ printJob: { id: string; status: string } }> {
+  return apiRequest(`/bookings/${id}/print-sheet`, { method: "POST" });
+}
+
+export function printBookingReceipt(
+  id: string,
+): Promise<{ printJob: { id: string; status: string } }> {
+  return apiRequest(`/bookings/${id}/print-receipt`, { method: "POST" });
+}
+
+export function fetchBookingReport(
+  from: string,
+  to: string,
+): Promise<{
+  bookings: BookingView[];
+  advanceReceivedPaise: number;
+  balanceOutstandingPaise: number;
+}> {
+  return apiRequest(`/bookings/report?from=${from}&to=${to}`);
+}
+
+export function canManageBookings(role: string): boolean {
+  return (
+    role === "owner" ||
+    role === "manager" ||
+    role === "cashier" ||
+    role === "front_desk"
+  );
+}

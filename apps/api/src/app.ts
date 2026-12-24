@@ -10,6 +10,7 @@ import { registerAuditRoutes } from "./routes/audit.js";
 import { registerAuthRoutes } from "./routes/auth.js";
 import { registerBackupRoutes } from "./routes/backups.js";
 import { registerBillRoutes } from "./routes/bills.js";
+import { registerBookingRoutes } from "./routes/bookings.js";
 import { registerDayEndRoutes } from "./routes/day-end.js";
 import { registerExportRoutes } from "./routes/exports.js";
 import { registerFloorRoutes } from "./routes/floor.js";
@@ -37,6 +38,9 @@ const APPROVAL_ROUTES = new Set([
   "POST /owner/staff/:id/pin",
   "POST /owner/staff/:id/deactivate",
   "POST /owner/staff/:id/reactivate",
+  "PATCH /bookings/:id",
+  "PATCH /bookings/:id/guests",
+  "POST /bookings/:id/refunds",
 ]);
 
 function bodyField(request: FastifyRequest, field: string): string {
@@ -171,6 +175,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerTableRoutes(app, deps);
   await registerRoomRoutes(app, deps);
   await registerOrderRoutes(app, deps);
+  await registerBookingRoutes(app, deps);
   await registerBillRoutes(app, deps);
   await registerPrintRoutes(app, deps);
   await registerShiftRoutes(app, deps);

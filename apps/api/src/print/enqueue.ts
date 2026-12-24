@@ -1,5 +1,11 @@
 import type { Prisma } from "@pos/db";
-import { renderBill, renderKot, renderToken } from "@pos/worker";
+import {
+  renderBill,
+  renderBookingReceipt,
+  renderEventSheet,
+  renderKot,
+  renderToken,
+} from "@pos/worker";
 
 type Tx = Prisma.TransactionClient;
 
@@ -170,3 +176,53 @@ export async function enqueueBillJob(
   });
   return { id: job.id, status: job.status };
 }
+
+export async function enqueueEventSheetJob(
+  tx: Tx,
+  input: {
+    outletId: string;
+    bookingId: string;
+    renderedText: string;
+  },
+): Promise<{ id: string; status: string }> {
+  const printer =
+    (await printerForStation(tx, input.outletId, "banquet_prep")) ??
+    (await printerForStation(tx, input.outletId, "counter"));
+  const job = await tx.printJob.create({
+    data: {
+      outletId: input.outletId,
+      printerId: printer?.id,
+      jobType: "event_sheet",
+      payload: { bookingId: input.bookingId },
+      renderedText: input.renderedText,
+      printerTarget: printer?.ipAddress,
+      status: "queued",
+    },
+  });
+  return { id: job.id, status: job.status };
+}
+
+export async function enqueueBookingReceiptJob(
+  tx: Tx,
+  input: {
+    outletId: string;
+    bookingId: string;
+    renderedText: string;
+  },
+): Promise<{ id: string; status: string }> {
+  const printer = await printerForStation(tx, input.outletId, "counter");
+  const job = await tx.printJob.create({
+    data: {
+      outletId: input.outletId,
+      printerId: printer?.id,
+      jobType: "booking_receipt",
+      payload: { bookingId: input.bookingId },
+      renderedText: input.renderedText,
+      printerTarget: printer?.ipAddress,
+      status: "queued",
+    },
+  });
+  return { id: job.id, status: job.status };
+}
+
+export { renderBookingReceipt, renderEventSheet };

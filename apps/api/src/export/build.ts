@@ -9,7 +9,14 @@ import { iso, kolkataRange } from "./dates.js";
 export const SCHEMA_VERSION = "20261222001500_backup_runs_and_exports";
 export const SOFTWARE_VERSION = "0.0.1";
 
-export const DATA_TYPES = ["sales", "payments", "refunds", "menu_items"] as const;
+export const DATA_TYPES = [
+  "sales",
+  "payments",
+  "refunds",
+  "menu_items",
+  "bookings",
+  "booking_payments",
+] as const;
 export type DataType = (typeof DATA_TYPES)[number];
 
 const CSV_COLUMNS: Record<DataType, string[]> = {
@@ -53,6 +60,29 @@ const CSV_COLUMNS: Record<DataType, string[]> = {
     "is_sold_out",
     "created_at",
   ],
+  bookings: [
+    "id",
+    "customer_name",
+    "customer_phone",
+    "event_type",
+    "hall_name",
+    "starts_at",
+    "ends_at",
+    "guest_count",
+    "package_per_plate_paise",
+    "status",
+    "created_at",
+  ],
+  booking_payments: [
+    "id",
+    "booking_id",
+    "method",
+    "amount_paise",
+    "reference",
+    "notes",
+    "paid_at",
+    "created_at",
+  ],
 };
 
 function csvCell(value: unknown): string {
@@ -90,6 +120,8 @@ export async function collectExport(
     payments: [] as unknown[],
     refunds: [] as unknown[],
     menu_items: [] as unknown[],
+    bookings: [] as unknown[],
+    booking_payments: [] as unknown[],
   };
 
   if (types.includes("sales")) {
@@ -164,6 +196,48 @@ export async function collectExport(
       is_active: item.isActive,
       is_sold_out: item.isSoldOut,
       created_at: iso(item.createdAt),
+    }));
+  }
+  if (types.includes("bookings")) {
+    const bookings = await prisma.booking.findMany({
+      where: {
+        outletId,
+        startsAt: { gte: range.gte, lt: range.lt },
+      },
+      include: { table: true },
+      orderBy: { startsAt: "asc" },
+    });
+    result.bookings = bookings.map((booking) => ({
+      id: booking.id,
+      customer_name: booking.customerName,
+      customer_phone: booking.customerPhone,
+      event_type: booking.eventType,
+      hall_name: booking.table.name,
+      starts_at: iso(booking.startsAt),
+      ends_at: iso(booking.endsAt),
+      guest_count: booking.guestCount,
+      package_per_plate_paise: booking.packagePerPlatePaise,
+      status: booking.status,
+      created_at: iso(booking.createdAt),
+    }));
+  }
+  if (types.includes("booking_payments")) {
+    const payments = await prisma.bookingPayment.findMany({
+      where: {
+        outletId,
+        paidAt: { gte: range.gte, lt: range.lt },
+      },
+      orderBy: { paidAt: "asc" },
+    });
+    result.booking_payments = payments.map((payment) => ({
+      id: payment.id,
+      booking_id: payment.bookingId,
+      method: payment.method,
+      amount_paise: payment.amountPaise,
+      reference: payment.reference,
+      notes: payment.notes,
+      paid_at: iso(payment.paidAt),
+      created_at: iso(payment.createdAt),
     }));
   }
   return result;

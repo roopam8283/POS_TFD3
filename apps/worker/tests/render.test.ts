@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { renderBill } from "../src/render/bill";
 import { renderKot } from "../src/render/kot";
+import { renderEventSheet } from "../src/render/event-sheet";
+import { renderBookingReceipt } from "../src/render/booking-receipt";
 import { encodeEscPos } from "../src/escpos";
 
 describe("print rendering", () => {
@@ -66,5 +68,40 @@ describe("print rendering", () => {
     expect(withoutDrawer.includes(Buffer.from([0x1b, 0x70]))).toBe(false);
     expect(withDrawer.includes(Buffer.from([0x1b, 0x70]))).toBe(true);
     expect(withoutDrawer.includes(Buffer.from([0x1d, 0x56]))).toBe(true);
+  });
+
+  it("renders an event sheet and a booking receipt", () => {
+    const sheet = renderEventSheet({
+      outletName: "Top Family Dhaba",
+      customerName: "Asha",
+      eventType: "Wedding",
+      hallName: "Hall",
+      startsAt: "2027-02-10 10:00",
+      endsAt: "2027-02-10 16:00",
+      guestCount: 100,
+      menuLines: ["100 x Banquet package"],
+      notes: ["Manager: Need stage"],
+      specialRequests: "Jain food",
+    });
+    expect(sheet).toContain("EVENT SHEET");
+    expect(sheet).toContain("100 x Banquet package");
+    expect(sheet).toContain("Jain food");
+
+    const receipt = renderBookingReceipt({
+      outletName: "Top Family Dhaba",
+      outletAddress: "Haryana, India",
+      customerName: "Asha",
+      customerPhone: "9999999999",
+      eventType: "Wedding",
+      hallName: "Hall",
+      startsAt: "2027-02-10 10:00",
+      guestCount: 100,
+      packagePerPlatePaise: 80000,
+      advancePaise: 100000,
+      balancePaise: 7900000,
+      payments: [{ method: "upi", amountPaise: 100000, paidAt: "2026-12-24 10:00" }],
+    });
+    expect(receipt).toContain("BOOKING RECEIPT");
+    expect(receipt).toContain("Advance");
   });
 });

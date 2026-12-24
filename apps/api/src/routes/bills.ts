@@ -101,7 +101,8 @@ function serializeBill(bill: BillWithDetails) {
     totalPaise: bill.totalPaise,
     taxBreakup: bill.taxBreakup,
     paidPaise,
-    remainingPaise: bill.totalPaise - paidPaise,
+    advanceDeductedPaise: bill.advanceDeductedPaise,
+    remainingPaise: bill.totalPaise - paidPaise - bill.advanceDeductedPaise,
     items: bill.order.items.map((item) => ({
       id: item.id,
       itemName: item.itemName,
@@ -246,6 +247,21 @@ export async function registerBillRoutes(
             financialYear,
           );
 
+          const booking = await tx.booking.findFirst({
+            where: { orderId: order.id, outletId: user.outletId },
+            include: { payments: true, refunds: true },
+          });
+          const advanceDeductedPaise = booking
+            ? Math.max(
+                0,
+                booking.payments.reduce((sum, row) => sum + row.amountPaise, 0) -
+                  booking.refunds.reduce((sum, row) => sum + row.amountPaise, 0),
+              )
+            : 0;
+          if (advanceDeductedPaise > calc.totalPaise) {
+            throw new OrderRuleError(409, "Advance exceeds bill total");
+          }
+
           const created = await tx.bill.create({
             data: {
               outletId: user.outletId,
@@ -258,8 +274,15 @@ export async function registerBillRoutes(
               roundingPaise: calc.roundingPaise,
               totalPaise: calc.totalPaise,
               taxBreakup: calc.taxBreakup,
+              advanceDeductedPaise,
             },
           });
+          if (booking) {
+            await tx.booking.update({
+              where: { id: booking.id },
+              data: { billId: created.id },
+            });
+          }
           await tx.order.update({
             where: { id: order.id },
             data: { status: "billed" },
@@ -463,7 +486,10 @@ export async function registerBillRoutes(
             (sum, payment) => sum + payment.amountPaise,
             0,
           );
-          if (paidPaise + body.data.amountPaise > current.totalPaise) {
+          if (
+            paidPaise + body.data.amountPaise >
+            current.totalPaise - current.advanceDeductedPaise
+          ) {
             throw new OrderRuleError(409, "Payment exceeds bill total");
           }
 
@@ -534,11 +560,20 @@ export async function registerBillRoutes(
             (sum, payment) => sum + payment.amountPaise,
             0,
           );
-          if (paidPaise !== current.totalPaise) {
+          if (paidPaise + current.advanceDeductedPaise !== current.totalPaise) {
             throw new OrderRuleError(
               409,
               "Payments must equal the bill total exactly",
             );
+          }
+          const booking = await tx.booking.findFirst({
+            where: { billId: current.id, outletId: user.outletId },
+          });
+          if (booking) {
+            await tx.booking.update({
+              where: { id: booking.id },
+              data: { status: "completed" },
+            });
           }
           assertTransition(current.order.status, "paid");
           await tx.bill.update({

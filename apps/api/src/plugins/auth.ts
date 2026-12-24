@@ -96,6 +96,15 @@ export function requireOrderTaker(user: AuthUser | null): boolean {
   );
 }
 
+export function requireBookingStaff(user: AuthUser | null): boolean {
+  return (
+    user?.role === "owner" ||
+    user?.role === "manager" ||
+    user?.role === "cashier" ||
+    user?.role === "front_desk"
+  );
+}
+
 export function requireCashier(user: AuthUser | null): boolean {
   return (
     user?.role === "owner" ||

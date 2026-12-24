@@ -101,6 +101,14 @@ const MENU_ITEMS = [
     kitchenStation: "banquet_prep",
     zones: ["banquet"],
   },
+  {
+    name: "Banquet package",
+    category: "Banquet",
+    pricePaise: 0,
+    taxRateBps: 500,
+    kitchenStation: "banquet_prep",
+    zones: ["banquet"],
+  },
 ];
 
 /** Load the sample outlet data. Safe to run more than once. */
@@ -114,6 +122,7 @@ async function seed(): Promise<void> {
       roundToWholeRupee: true,
       taxPartAName: "CGST",
       taxPartBName: "SGST",
+      banquetBufferMinutes: 30,
     },
     create: {
       name: "Top Family Dhaba",
@@ -123,6 +132,7 @@ async function seed(): Promise<void> {
       roundToWholeRupee: true,
       taxPartAName: "CGST",
       taxPartBName: "SGST",
+      banquetBufferMinutes: 30,
     },
   });
 
