@@ -91,6 +91,18 @@ Login page: [http://localhost:3000](http://localhost:3000)
 
 Tap a staff name and enter the PIN from the seed output. Managers and owners open menu management. Waiters and cashiers open the table map. Stall orders use [http://localhost:3000/stall](http://localhost:3000/stall). Generate a bill from the order screen. Cashiers take payment on the bill screen after opening a shift at [http://localhost:3000/shift](http://localhost:3000/shift). Managers close the day at [http://localhost:3000/manager/day-end](http://localhost:3000/manager/day-end) and view the audit log at [http://localhost:3000/manager/audit](http://localhost:3000/manager/audit). The web app proxies `/api/*` to the local API on port 3001.
 
+For LAN devices in development, `allowedDevOrigins` already allows `192.168.*.*`. Restart `npm run dev:web` after pulling that change, then open `http://<this-mac-lan-ip>:3000`.
+
+For LAN use of a production build, keep the API on `127.0.0.1` and serve the web app on all interfaces:
+
+```bash
+npm run build
+npm run start -w @pos/api
+npm run start:lan -w @pos/web
+```
+
+Then open `http://<this-mac-lan-ip>:3000` from the tablets. Do not bind the API to the LAN.
+
 ## Backup and restore
 
 Create a key once and put it in the root `.env`:

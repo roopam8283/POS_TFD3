@@ -13,7 +13,6 @@ import {
   isManagerRole,
   logout,
   updateMenuItem,
-  type AuthUser,
   type ManagerMenuCategory,
   type ManagerMenuItem,
   type Zone,
@@ -50,7 +49,6 @@ const EMPTY_FORM: FormState = {
 
 export default function ManagerMenuPage() {
   const router = useRouter();
-  const [user, setUser] = useState<AuthUser | null>(null);
   const [zones, setZones] = useState<Zone[]>([]);
   const [categories, setCategories] = useState<ManagerMenuCategory[]>([]);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -79,7 +77,6 @@ export default function ManagerMenuPage() {
           router.replace("/menu");
           return;
         }
-        setUser(me.user);
         const zoneList = await fetchZones();
         setZones(zoneList.zones);
         await loadMenu();
@@ -207,11 +204,6 @@ export default function ManagerMenuPage() {
       <div className="mb-6 flex items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-semibold">Menu management</h1>
-          {user ? (
-            <p className="text-lg text-stone-600">
-              {user.name} · {user.role.replace("_", " ")}
-            </p>
-          ) : null}
         </div>
         <div className="flex gap-3">
           <button

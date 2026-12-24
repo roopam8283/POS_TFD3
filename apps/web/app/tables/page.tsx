@@ -104,11 +104,6 @@ export default function TablesPage() {
       <div className="mb-6 flex items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-semibold">Tables</h1>
-          {user ? (
-            <p className="text-lg text-stone-600">
-              {user.name} · {user.role.replace("_", " ")}
-            </p>
-          ) : null}
         </div>
         <div className="flex gap-3">
           {user && isManagerRole(user.role) ? (

@@ -7,7 +7,6 @@ import {
   fetchMenu,
   fetchZones,
   logout,
-  type AuthUser,
   type MenuCategoryView,
   type Zone,
 } from "../../lib/api";
@@ -16,7 +15,6 @@ import { clearSessionToken, getSessionToken } from "../../lib/session";
 
 export default function MenuPage() {
   const router = useRouter();
-  const [user, setUser] = useState<AuthUser | null>(null);
   const [zones, setZones] = useState<Zone[]>([]);
   const [zoneId, setZoneId] = useState("");
   const [categories, setCategories] = useState<MenuCategoryView[]>([]);
@@ -29,8 +27,7 @@ export default function MenuPage() {
         return;
       }
       try {
-        const me = await fetchMe();
-        setUser(me.user);
+        await fetchMe();
         const zoneList = await fetchZones();
         setZones(zoneList.zones);
         const firstZone = zoneList.zones[0];
@@ -80,11 +77,6 @@ export default function MenuPage() {
       <div className="mb-6 flex items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-semibold">Menu</h1>
-          {user ? (
-            <p className="text-lg text-stone-600">
-              {user.name} · {user.role.replace("_", " ")}
-            </p>
-          ) : null}
         </div>
         <button
           type="button"

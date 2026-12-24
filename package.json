@@ -15,7 +15,7 @@
     "start:worker": "npm run build -w @pos/api && npm run start -w @pos/worker",
     "backup": "npm run backup -w @pos/api",
     "restore": "npm run restore -w @pos/api --",
-    "test": "npm run build -w @pos/worker && npm run test -w @pos/worker && npm run test -w @pos/api",
+    "test": "npm run build -w @pos/worker && npm run test -w @pos/worker && npm run test -w @pos/api && npm run test -w @pos/web",
     "build": "npm run build -w @pos/db && npm run build -w @pos/api && npm run build -w @pos/web"
   }
 }

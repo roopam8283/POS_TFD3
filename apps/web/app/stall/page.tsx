@@ -9,7 +9,6 @@ import {
   fetchOrders,
   fetchZones,
   logout,
-  type AuthUser,
   type OrderView,
 } from "../../lib/api";
 import { paiseToRupees } from "../../lib/money";
@@ -17,7 +16,6 @@ import { clearSessionToken, getSessionToken } from "../../lib/session";
 
 export default function StallPage() {
   const router = useRouter();
-  const [user, setUser] = useState<AuthUser | null>(null);
   const [orders, setOrders] = useState<OrderView[]>([]);
   const [zoneId, setZoneId] = useState("");
   const [error, setError] = useState("");
@@ -39,7 +37,6 @@ export default function StallPage() {
           router.replace("/menu");
           return;
         }
-        setUser(me.user);
         const zones = await fetchZones();
         const stall = zones.zones.find((zone) => zone.code === "outdoor_stall");
         if (!stall) {
@@ -83,11 +80,6 @@ export default function StallPage() {
       <div className="mb-6 flex items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-semibold">Stall counter</h1>
-          {user ? (
-            <p className="text-lg text-stone-600">
-              {user.name} · {user.role.replace("_", " ")}
-            </p>
-          ) : null}
         </div>
         <div className="flex gap-3">
           <button
