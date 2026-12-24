@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useToast } from "../../components/Toast";
 import {
   canTakeStayPayment,
   closeShift,
@@ -10,15 +11,20 @@ import {
   openShift,
   type ShiftView,
 } from "../../lib/api";
-import { paiseToRupees, rupeesToPaise } from "../../lib/money";
-import { clearSessionToken, getSessionToken } from "../../lib/session";
+import { handleBootFailure } from "../../lib/boot";
+import { errorMessage } from "../../lib/errors";
+import { formatRupees, rupeesToPaise } from "../../lib/money";
+import { getSessionToken } from "../../lib/session";
 
 export default function ShiftPage() {
   const router = useRouter();
+  const { showToast } = useToast();
   const [shift, setShift] = useState<ShiftView | null>(null);
   const [opening, setOpening] = useState("");
   const [counted, setCounted] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
 
   async function reload(): Promise<void> {
     const result = await fetchCurrentShift();
@@ -38,16 +44,25 @@ export default function ShiftPage() {
           return;
         }
         await reload();
-      } catch {
-        clearSessionToken();
-        router.replace("/");
+      } catch (bootError) {
+        handleBootFailure(bootError, router, setError);
+      } finally {
+        setLoading(false);
       }
     }
     void boot();
   }, [router]);
 
+  if (loading) {
+    return (
+      <main className="min-h-screen bg-stone-100 p-6">
+        <p className="text-lg">Loading…</p>
+      </main>
+    );
+  }
+
   return (
-    <main className="min-h-screen bg-stone-100 p-6">
+    <main className="min-h-screen bg-stone-100 p-4 sm:p-6">
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-3xl font-semibold">Cashier shift</h1>
         <button
@@ -62,17 +77,24 @@ export default function ShiftPage() {
 
       {!shift ? (
         <section className="rounded-lg bg-white p-4 shadow">
-          <input
-            className="mb-3 min-h-12 w-full rounded-lg border px-3 text-lg"
-            placeholder="Opening cash in rupees"
-            value={opening}
-            onChange={(event) => setOpening(event.target.value)}
-          />
+          <label className="mb-3 block text-lg">
+            Opening cash in rupees
+            <input
+              className="mt-1 min-h-12 w-full rounded-lg border px-3 text-lg"
+              value={opening}
+              onChange={(event) => setOpening(event.target.value)}
+            />
+          </label>
           <button
             type="button"
-            className="min-h-14 w-full rounded-lg bg-stone-900 text-lg text-white"
+            className="min-h-14 w-full rounded-lg bg-stone-900 text-lg text-white disabled:bg-stone-400"
+            disabled={busy}
             onClick={() => {
               void (async () => {
+                if (busy) {
+                  return;
+                }
+                setBusy(true);
                 try {
                   const paise = rupeesToPaise(opening);
                   if (paise === null) {
@@ -81,10 +103,11 @@ export default function ShiftPage() {
                   await openShift(paise);
                   await reload();
                   setError("");
+                  showToast("Shift opened");
                 } catch (openError) {
-                  setError(
-                    openError instanceof Error ? openError.message : "Open failed",
-                  );
+                  setError(errorMessage(openError, "Open failed"));
+                } finally {
+                  setBusy(false);
                 }
               })();
             }}
@@ -94,23 +117,28 @@ export default function ShiftPage() {
         </section>
       ) : (
         <section className="rounded-lg bg-white p-4 shadow">
+          <p className="text-lg">Opening {formatRupees(shift.openingCashPaise)}</p>
           <p className="text-lg">
-            Opening ₹{paiseToRupees(shift.openingCashPaise)}
+            Expected {formatRupees(shift.expectedCashPaise ?? 0)}
           </p>
-          <p className="text-lg">
-            Expected ₹{paiseToRupees(shift.expectedCashPaise ?? 0)}
-          </p>
-          <input
-            className="mb-3 mt-3 min-h-12 w-full rounded-lg border px-3 text-lg"
-            placeholder="Counted cash in rupees"
-            value={counted}
-            onChange={(event) => setCounted(event.target.value)}
-          />
+          <label className="mb-3 mt-3 block text-lg">
+            Counted cash in rupees
+            <input
+              className="mt-1 min-h-12 w-full rounded-lg border px-3 text-lg"
+              value={counted}
+              onChange={(event) => setCounted(event.target.value)}
+            />
+          </label>
           <button
             type="button"
-            className="min-h-14 w-full rounded-lg bg-stone-900 text-lg text-white"
+            className="min-h-14 w-full rounded-lg bg-stone-900 text-lg text-white disabled:bg-stone-400"
+            disabled={busy}
             onClick={() => {
               void (async () => {
+                if (busy) {
+                  return;
+                }
+                setBusy(true);
                 try {
                   const paise = rupeesToPaise(counted);
                   if (paise === null) {
@@ -118,15 +146,14 @@ export default function ShiftPage() {
                   }
                   const result = await closeShift(shift.id, paise);
                   setShift(null);
-                  setError(
-                    `Shift closed. Difference ₹${paiseToRupees(result.shift.differencePaise ?? 0)}`,
+                  setError("");
+                  showToast(
+                    `Shift closed. Difference ${formatRupees(result.shift.differencePaise ?? 0)}`,
                   );
                 } catch (closeError) {
-                  setError(
-                    closeError instanceof Error
-                      ? closeError.message
-                      : "Close failed",
-                  );
+                  setError(errorMessage(closeError, "Close failed"));
+                } finally {
+                  setBusy(false);
                 }
               })();
             }}

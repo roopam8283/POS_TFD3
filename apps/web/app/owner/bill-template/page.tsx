@@ -14,7 +14,10 @@ import {
   type BillTemplateSnapshot,
   type BillTemplateView,
 } from "../../../lib/api";
-import { clearSessionToken, getSessionToken } from "../../../lib/session";
+import { PinDots, PinPad } from "../../../components/PinPad";
+import { handleBootFailure } from "../../../lib/boot";
+import { formatDisplayDateTime } from "../../../lib/dates";
+import { getSessionToken } from "../../../lib/session";
 
 const ZONES = [
   { code: "ground_dining", label: "Ground dining" },
@@ -92,9 +95,8 @@ export default function BillTemplatePage() {
         }
         setOwnerId(me.user.id);
         await load();
-      } catch {
-        clearSessionToken();
-        router.replace("/");
+      } catch (bootError) {
+        handleBootFailure(bootError, router, setError);
       }
     }
     void boot();
@@ -420,13 +422,11 @@ export default function BillTemplatePage() {
             }
           />
 
-          <input
-            className="mb-3 min-h-12 w-full rounded-lg border px-3"
-            placeholder="Owner PIN"
-            type="password"
-            value={ownerPin}
-            onChange={(event) => setOwnerPin(event.target.value)}
-          />
+          <p className="mb-2 text-lg">Owner PIN</p>
+          <PinDots value={ownerPin} />
+          <div className="mb-3 flex justify-center">
+            <PinPad value={ownerPin} onChange={setOwnerPin} />
+          </div>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -594,7 +594,7 @@ export default function BillTemplatePage() {
           >
             <p className="text-lg">
               Version {version.versionNumber} · {version.createdByName ?? "Seed"} ·{" "}
-              {version.createdAt.slice(0, 19).replace("T", " ")}
+              {formatDisplayDateTime(version.createdAt)}
             </p>
             <button
               type="button"

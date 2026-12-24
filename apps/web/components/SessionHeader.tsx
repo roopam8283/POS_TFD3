@@ -2,7 +2,15 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { fetchMe, type AuthUser } from "../lib/api";
+import {
+  canReadShift,
+  fetchCurrentShift,
+  fetchFailedPrintCount,
+  fetchMe,
+  isManagerRole,
+  type AuthUser,
+} from "../lib/api";
+import { isUnauthorizedError } from "../lib/errors";
 import {
   clearSessionToken,
   getSessionToken,
@@ -14,6 +22,8 @@ export function SessionHeader() {
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [renderedToken, setRenderedToken] = useState<string | null>(null);
+  const [shiftLabel, setShiftLabel] = useState("");
+  const [failedPrints, setFailedPrints] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -45,8 +55,22 @@ export function SessionHeader() {
         }
         setRenderedToken(token);
         setUser(me.user);
-      } catch {
+
+        const failed = await fetchFailedPrintCount();
         if (!cancelled) {
+          setFailedPrints(failed.failedCount);
+        }
+
+        if (canReadShift(me.user.role)) {
+          const shift = await fetchCurrentShift();
+          if (!cancelled) {
+            setShiftLabel(shift.shift ? "Shift open" : "Shift closed");
+          }
+        } else if (!cancelled) {
+          setShiftLabel("");
+        }
+      } catch (error) {
+        if (!cancelled && isUnauthorizedError(error)) {
           clearSessionToken();
           setUser(null);
           router.replace("/");
@@ -88,8 +112,24 @@ export function SessionHeader() {
   }
 
   return (
-    <div className="border-b border-stone-200 bg-white px-6 py-3 text-lg text-stone-700">
-      {user.name} · {user.role.replace("_", " ")}
-    </div>
+    <header className="no-print border-b border-stone-200 bg-white px-4 py-3 text-base text-stone-700 md:px-6 md:text-lg">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="font-medium text-stone-900">{user.name}</span>
+        <span>{user.role.replace("_", " ")}</span>
+        {user.outletName ? <span>{user.outletName}</span> : null}
+        {shiftLabel ? <span>{shiftLabel}</span> : null}
+      </div>
+      {failedPrints > 0 ? (
+        <button
+          type="button"
+          className="mt-2 min-h-12 w-full rounded-lg bg-red-700 px-4 text-left text-lg text-white"
+          onClick={() =>
+            router.push(isManagerRole(user.role) ? "/manager/print" : "/tables")
+          }
+        >
+          {failedPrints} print job{failedPrints === 1 ? "" : "s"} failed
+        </button>
+      ) : null}
+    </header>
   );
 }

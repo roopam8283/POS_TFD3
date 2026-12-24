@@ -123,9 +123,19 @@ export async function registerAuthRoutes(
       }),
     ]);
 
+    const outlet = await deps.prisma.outlet.findUniqueOrThrow({
+      where: { id: outletId },
+      select: { name: true },
+    });
+
     return {
       token,
-      user: { id: user.id, name: user.name, role: user.role },
+      user: {
+        id: user.id,
+        name: user.name,
+        role: user.role,
+        outletName: outlet.name,
+      },
     };
   });
 
@@ -137,8 +147,17 @@ export async function registerAuthRoutes(
       if (!user) {
         return { error: "Unauthorized" };
       }
+      const outlet = await deps.prisma.outlet.findUniqueOrThrow({
+        where: { id: user.outletId },
+        select: { name: true },
+      });
       return {
-        user: { id: user.id, name: user.name, role: user.role },
+        user: {
+          id: user.id,
+          name: user.name,
+          role: user.role,
+          outletName: outlet.name,
+        },
       };
     },
   );

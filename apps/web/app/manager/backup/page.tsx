@@ -8,11 +8,14 @@ import {
   isManagerRole,
   type BackupStatus,
 } from "../../../lib/api";
-import { clearSessionToken, getSessionToken } from "../../../lib/session";
+import { getSessionToken } from "../../../lib/session";
+import { handleBootFailure } from "../../../lib/boot";
 
 export default function BackupPage() {
   const router = useRouter();
   const [status, setStatus] = useState<BackupStatus | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function boot(): Promise<void> {
@@ -27,9 +30,10 @@ export default function BackupPage() {
           return;
         }
         setStatus(await fetchBackupStatus());
-      } catch {
-        clearSessionToken();
-        router.replace("/");
+      } catch (bootError) {
+        handleBootFailure(bootError, router, setError);
+      } finally {
+        setLoading(false);
       }
     }
     void boot();
@@ -47,6 +51,8 @@ export default function BackupPage() {
           Back
         </button>
       </div>
+      {loading ? <p className="mb-4 text-lg">Loading…</p> : null}
+      {error ? <p className="mb-4 text-lg text-red-700">{error}</p> : null}
       {status?.alert ? (
         <p className="mb-4 rounded-lg bg-red-700 p-4 text-lg text-white">
           {status.alert === "failed"

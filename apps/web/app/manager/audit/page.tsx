@@ -10,7 +10,9 @@ import {
   type AuditEntry,
   type StaffMember,
 } from "../../../lib/api";
-import { clearSessionToken, getSessionToken } from "../../../lib/session";
+import { formatDisplayDateTime } from "../../../lib/dates";
+import { getSessionToken } from "../../../lib/session";
+import { handleBootFailure } from "../../../lib/boot";
 
 export default function AuditLogPage() {
   const router = useRouter();
@@ -47,9 +49,8 @@ export default function AuditLogPage() {
         const staffList = await fetchStaff();
         setStaff(staffList.staff);
         await load();
-      } catch {
-        clearSessionToken();
-        router.replace("/");
+      } catch (bootError) {
+        handleBootFailure(bootError, router, setError);
       }
     }
     void boot();
@@ -119,7 +120,7 @@ export default function AuditLogPage() {
             <p className="text-lg">
               {entry.action} · {entry.actor?.name ?? "System"}
             </p>
-            <p className="text-stone-600">{entry.createdAt}</p>
+            <p className="text-stone-600">{formatDisplayDateTime(entry.createdAt)}</p>
           </div>
         ))}
       </div>

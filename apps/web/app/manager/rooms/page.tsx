@@ -17,8 +17,9 @@ import {
   type RoomTypeView,
   type RoomView,
 } from "../../../lib/api";
-import { bpsToPercent, paiseToRupees, percentToBps, rupeesToPaise } from "../../../lib/money";
+import { formatRupees, bpsToPercent, paiseToRupees, percentToBps, rupeesToPaise } from "../../../lib/money";
 import { clearSessionToken, getSessionToken } from "../../../lib/session";
+import { handleBootFailure } from "../../../lib/boot";
 
 type RoomForm = {
   id: string | null;
@@ -91,9 +92,8 @@ export default function ManagerRoomsPage() {
         }
         await load();
         setReady(true);
-      } catch {
-        clearSessionToken();
-        router.replace("/");
+      } catch (bootError) {
+        handleBootFailure(bootError, router, setError);
       }
     }
 
@@ -377,7 +377,7 @@ export default function ManagerRoomsPage() {
           >
             <p className="text-lg">
               {room.number} · floor {room.floor} · {room.roomTypeName} ·{" "}
-              {room.bedCount} beds · Rs {paiseToRupees(room.tariffPaise)} · tax{" "}
+              {room.bedCount} beds · {formatRupees(room.tariffPaise)} · tax{" "}
               {bpsToPercent(room.taxRateBps)}% · {room.status.replace("_", " ")}
               {room.isActive ? "" : " · inactive"}
             </p>

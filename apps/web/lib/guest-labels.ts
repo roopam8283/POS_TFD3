@@ -56,8 +56,9 @@ export function formatGuestPrice(
     new Intl.NumberFormat(lang === "hi" ? "hi-IN" : "en-IN", {
       maximumFractionDigits: 0,
     }).format(Math.round(paise / 100));
+  const joiner = lang === "hi" ? " से " : " to ";
   if (minPaise === maxPaise) {
-    return `Rs. ${format(minPaise)}`;
+    return `₹${format(minPaise)}`;
   }
-  return `Rs. ${format(minPaise)} to ${format(maxPaise)}`;
+  return `₹${format(minPaise)}${joiner}₹${format(maxPaise)}`;
 }

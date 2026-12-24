@@ -17,6 +17,7 @@ import {
   type Zone,
 } from "../../../lib/api";
 import { clearSessionToken, getSessionToken } from "../../../lib/session";
+import { handleBootFailure } from "../../../lib/boot";
 
 type FormState = {
   id: string | null;
@@ -69,9 +70,8 @@ export default function ManagerTablesPage() {
         setBulkZoneId(firstZone);
         await loadTables();
         setReady(true);
-      } catch {
-        clearSessionToken();
-        router.replace("/");
+      } catch (bootError) {
+        handleBootFailure(bootError, router, setError);
       }
     }
 

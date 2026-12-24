@@ -19,8 +19,10 @@ import {
   type StayView,
 } from "../../../lib/api";
 import { ApprovalPinPopup } from "../../../components/ApprovalPinPopup";
-import { paiseToRupees, rupeesToPaise } from "../../../lib/money";
-import { clearSessionToken, getSessionToken } from "../../../lib/session";
+import { formatDisplayDate } from "../../../lib/dates";
+import { formatRupees, rupeesToPaise } from "../../../lib/money";
+import { getSessionToken } from "../../../lib/session";
+import { handleBootFailure } from "../../../lib/boot";
 
 export default function StayFolioPage() {
   const router = useRouter();
@@ -60,9 +62,8 @@ export default function StayFolioPage() {
         }
         setCanPay(canTakeStayPayment(me.user.role));
         await load();
-      } catch {
-        clearSessionToken();
-        router.replace("/");
+      } catch (bootError) {
+        handleBootFailure(bootError, router, setError);
       }
     }
     void boot();
@@ -94,7 +95,7 @@ export default function StayFolioPage() {
           </h1>
           <p className="text-lg text-stone-600">
             {stay.status} · ID {stay.idType} ****{stay.idLastFour} · checkout{" "}
-            {stay.expectedCheckOutDate}
+            {formatDisplayDate(stay.expectedCheckOutDate)}
           </p>
         </div>
         <button
@@ -146,14 +147,14 @@ export default function StayFolioPage() {
           .filter((line) => !line.removed)
           .map((line) => (
             <p key={line.id} className="text-lg">
-              {line.kind.replace("_", " ")} · {line.quantity} × {line.description} · ₹
-              {paiseToRupees(line.quantity * line.unitPricePaise)}
+              {line.kind.replace("_", " ")} · {line.quantity} × {line.description} ·{" "}
+              {formatRupees(line.quantity * line.unitPricePaise)}
             </p>
           ))}
-        <p className="mt-3 text-lg">Advance ₹{paiseToRupees(stay.advancePaise)}</p>
-        <p className="text-lg">Total ₹{paiseToRupees(stay.totalPaise)}</p>
+        <p className="mt-3 text-lg">Advance {formatRupees(stay.advancePaise)}</p>
+        <p className="text-lg">Total {formatRupees(stay.totalPaise)}</p>
         <p className="text-2xl font-semibold">
-          Remaining ₹{paiseToRupees(stay.remainingPaise)}
+          Remaining {formatRupees(stay.remainingPaise)}
         </p>
       </section>
 

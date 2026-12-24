@@ -24,11 +24,13 @@ import {
 } from "../../../lib/api";
 import {
   bpsToPercent,
+  formatRupees,
   paiseToRupees,
   percentToBps,
   rupeesToPaise,
 } from "../../../lib/money";
 import { clearSessionToken, getSessionToken } from "../../../lib/session";
+import { handleBootFailure } from "../../../lib/boot";
 
 type FormState = {
   id: string | null;
@@ -61,6 +63,7 @@ export default function ManagerMenuPage() {
   const [failedPrints, setFailedPrints] = useState(0);
   const [backupAlert, setBackupAlert] = useState("");
   const [isOwner, setIsOwner] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [categoryName, setCategoryName] = useState("");
   const [categorySortOrder, setCategorySortOrder] = useState("0");
   const [categoryHsn, setCategoryHsn] = useState("");
@@ -112,9 +115,10 @@ export default function ManagerMenuPage() {
         } else if (backup.alert === "missing") {
           setBackupAlert("No successful backup in the last 24 hours");
         }
-      } catch {
-        clearSessionToken();
-        router.replace("/");
+      } catch (bootError) {
+        handleBootFailure(bootError, router, setError);
+      } finally {
+        setLoading(false);
       }
     }
 
@@ -334,9 +338,17 @@ export default function ManagerMenuPage() {
     }));
   }
 
+  if (loading) {
+    return (
+      <main className="min-h-screen bg-stone-100 p-6">
+        <p className="text-lg">Loading…</p>
+      </main>
+    );
+  }
+
   return (
-    <main className="min-h-screen bg-stone-100 p-6">
-      <div className="mb-6 flex items-center justify-between gap-4">
+    <main className="min-h-screen bg-stone-100 p-4 sm:p-6">
+      <div className="mb-6 flex flex-col gap-4">
         <div>
           <h1 className="text-3xl font-semibold">Menu management</h1>
         </div>
@@ -368,6 +380,13 @@ export default function ManagerMenuPage() {
             onClick={() => router.push("/manager/room-photos")}
           >
             Room photos
+          </button>
+          <button
+            type="button"
+            className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
+            onClick={() => router.push("/manager/room-poster")}
+          >
+            Room poster
           </button>
           <button
             type="button"
@@ -768,7 +787,7 @@ export default function ManagerMenuPage() {
                         {item.isActive ? "" : " (inactive)"}
                       </p>
                       <p className="text-lg">
-                        ₹{paiseToRupees(item.pricePaise)} · tax{" "}
+                        {formatRupees(item.pricePaise)} · tax{" "}
                         {bpsToPercent(item.taxRateBps)}%
                       </p>
                     </div>

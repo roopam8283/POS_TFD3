@@ -9,7 +9,8 @@ import {
   updateGuestViewSettings,
   type GuestViewSettings,
 } from "../../../lib/api";
-import { clearSessionToken, getSessionToken } from "../../../lib/session";
+import { getSessionToken } from "../../../lib/session";
+import { handleBootFailure } from "../../../lib/boot";
 
 export default function GuestViewSettingsPage() {
   const router = useRouter();
@@ -32,9 +33,8 @@ export default function GuestViewSettingsPage() {
         const result = await fetchGuestViewSettings();
         setSettings(result.settings);
         setReady(true);
-      } catch {
-        clearSessionToken();
-        router.replace("/");
+      } catch (bootError) {
+        handleBootFailure(bootError, router, setError);
       }
     }
     void boot();

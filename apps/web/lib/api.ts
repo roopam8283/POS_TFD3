@@ -1,4 +1,7 @@
 import { getSessionToken } from "./session";
+import { ApiRequestError } from "./errors";
+
+export const CONNECTION_EVENT = "pos-connection";
 
 export type StaffMember = {
   id: string;
@@ -10,7 +13,17 @@ export type AuthUser = {
   id: string;
   name: string;
   role: string;
+  outletName?: string;
 };
+
+function notifyConnection(online: boolean): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  window.dispatchEvent(
+    new CustomEvent(CONNECTION_EVENT, { detail: { online } }),
+  );
+}
 
 type ApiError = {
   error?: string;
@@ -37,13 +50,20 @@ export async function apiRequest<T>(
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  const response = await fetch(`/api${path}`, {
-    ...options,
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    notifyConnection(false);
+    throw new ApiRequestError("Cannot reach the local POS server.", 0);
+  }
+  notifyConnection(true);
   const body = (await parseJson(response)) as T & ApiError;
   if (!response.ok) {
-    throw new Error(body.error ?? "Request failed");
+    throw new ApiRequestError(body.error ?? "Request failed", response.status);
   }
   return body;
 }
@@ -241,11 +261,18 @@ export function createExport(body: {
 
 export async function downloadExport(id: string, fileName: string): Promise<void> {
   const token = getSessionToken();
-  const response = await fetch(`/api/exports/${id}/download`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
+  let response: Response;
+  try {
+    response = await fetch(`/api/exports/${id}/download`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  } catch {
+    notifyConnection(false);
+    throw new ApiRequestError("Cannot reach the local POS server.", 0);
+  }
+  notifyConnection(true);
   if (!response.ok) {
-    throw new Error("Download failed");
+    throw new ApiRequestError("Download failed", response.status);
   }
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);
@@ -326,6 +353,15 @@ export function reactivateOwnerStaff(
     method: "POST",
     body: JSON.stringify(body),
   });
+}
+
+export function canReadShift(role: string): boolean {
+  return (
+    role === "owner" ||
+    role === "manager" ||
+    role === "cashier" ||
+    role === "front_desk"
+  );
 }
 
 export function canTakeOrders(role: string): boolean {
@@ -1469,14 +1505,21 @@ export function fetchManagerRoomPhotos(query?: {
 
 export async function uploadRoomPhoto(form: FormData): Promise<{ photo: RoomPhotoView }> {
   const token = getSessionToken();
-  const response = await fetch("/api/manager/room-photos", {
-    method: "POST",
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-    body: form,
-  });
+  let response: Response;
+  try {
+    response = await fetch("/api/manager/room-photos", {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: form,
+    });
+  } catch {
+    notifyConnection(false);
+    throw new ApiRequestError("Cannot reach the local POS server.", 0);
+  }
+  notifyConnection(true);
   const body = (await parseJson(response)) as { photo: RoomPhotoView } & ApiError;
   if (!response.ok) {
-    throw new Error(body.error ?? "Upload failed");
+    throw new ApiRequestError(body.error ?? "Upload failed", response.status);
   }
   return body;
 }
@@ -1525,14 +1568,18 @@ export async function fetchRoomPhotoBlob(
   thumb = false,
 ): Promise<Blob> {
   const token = getSessionToken();
-  const response = await fetch(
-    `/api/room-photos/${id}${thumb ? "/thumb" : ""}`,
-    {
+  let response: Response;
+  try {
+    response = await fetch(`/api/room-photos/${id}${thumb ? "/thumb" : ""}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
-    },
-  );
+    });
+  } catch {
+    notifyConnection(false);
+    throw new ApiRequestError("Cannot reach the local POS server.", 0);
+  }
+  notifyConnection(true);
   if (!response.ok) {
-    throw new Error("Could not load photo");
+    throw new ApiRequestError("Could not load photo", response.status);
   }
   return response.blob();
 }

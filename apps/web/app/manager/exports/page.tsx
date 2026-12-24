@@ -11,7 +11,9 @@ import {
   type ExportRow,
 } from "../../../lib/api";
 import { ApprovalPinPopup } from "../../../components/ApprovalPinPopup";
-import { clearSessionToken, getSessionToken } from "../../../lib/session";
+import { formatDisplayDate } from "../../../lib/dates";
+import { getSessionToken } from "../../../lib/session";
+import { handleBootFailure } from "../../../lib/boot";
 
 const TYPES = [
   "sales",
@@ -53,9 +55,8 @@ export default function ExportsPage() {
           return;
         }
         await reload();
-      } catch {
-        clearSessionToken();
-        router.replace("/");
+      } catch (bootError) {
+        handleBootFailure(bootError, router, setError);
       }
     }
     void boot();
@@ -169,7 +170,7 @@ export default function ExportsPage() {
         {rows.map((row) => (
           <div key={row.id} className="rounded-lg bg-white p-4 shadow">
             <p className="text-lg">
-              {row.rangeFrom} to {row.rangeTo} · {row.format}
+              {formatDisplayDate(row.rangeFrom)} to {formatDisplayDate(row.rangeTo)} · {row.format}
             </p>
             <button
               type="button"

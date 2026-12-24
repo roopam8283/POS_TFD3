@@ -10,8 +10,10 @@ import {
   printDayEnd,
   type DayEndReport,
 } from "../../../lib/api";
-import { paiseToRupees } from "../../../lib/money";
-import { clearSessionToken, getSessionToken } from "../../../lib/session";
+import { formatDisplayDate } from "../../../lib/dates";
+import { formatRupees } from "../../../lib/money";
+import { getSessionToken } from "../../../lib/session";
+import { handleBootFailure } from "../../../lib/boot";
 
 export default function DayEndPage() {
   const router = useRouter();
@@ -45,9 +47,8 @@ export default function DayEndPage() {
           return;
         }
         await reload();
-      } catch {
-        clearSessionToken();
-        router.replace("/");
+      } catch (bootError) {
+        handleBootFailure(bootError, router, setError);
       }
     }
     void boot();
@@ -77,22 +78,22 @@ export default function DayEndPage() {
       ) : null}
       {report ? (
         <section className="mb-4 rounded-lg bg-white p-4 shadow">
-          <p className="text-lg">Date {report.businessDate}</p>
+          <p className="text-lg">Date {formatDisplayDate(report.businessDate)}</p>
           <p className="text-lg">Bills {report.billCount}</p>
-          <p className="text-lg">Sales ₹{paiseToRupees(report.salesPaise)}</p>
+          <p className="text-lg">Sales {formatRupees(report.salesPaise)}</p>
           <p className="text-lg">
-            Discounts ₹{paiseToRupees(report.discountPaise)}
+            Discounts {formatRupees(report.discountPaise)}
           </p>
           <p className="text-lg">Voids {report.voidCount}</p>
-          <p className="text-lg">Refunds ₹{paiseToRupees(report.refundPaise)}</p>
+          <p className="text-lg">Refunds {formatRupees(report.refundPaise)}</p>
           {Object.entries(report.byPaymentMode).map(([mode, amount]) => (
             <p key={mode} className="text-lg">
-              {mode} ₹{paiseToRupees(amount)}
+              {mode} {formatRupees(amount)}
             </p>
           ))}
           {report.shifts.map((shift) => (
             <p key={shift.id} className="text-lg">
-              Shift difference ₹{paiseToRupees(shift.differencePaise ?? 0)}
+              Shift difference {formatRupees(shift.differencePaise ?? 0)}
             </p>
           ))}
         </section>
@@ -130,6 +131,13 @@ export default function DayEndPage() {
           }}
         >
           Print report
+        </button>
+        <button
+          type="button"
+          className="no-print min-h-14 rounded-lg bg-white text-lg shadow"
+          onClick={() => window.print()}
+        >
+          Print this page
         </button>
       </div>
     </main>

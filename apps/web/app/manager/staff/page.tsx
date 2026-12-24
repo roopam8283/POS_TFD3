@@ -14,7 +14,9 @@ import {
   resetOwnerStaffPin,
   type OwnerStaffMember,
 } from "../../../lib/api";
+import { PinDots, PinPad } from "../../../components/PinPad";
 import { clearSessionToken, getSessionToken } from "../../../lib/session";
+import { handleBootFailure } from "../../../lib/boot";
 
 const ROLES = [
   "owner",
@@ -64,9 +66,8 @@ export default function StaffPinsPage() {
         setOwnerId(me.user.id);
         await loadStaff();
         setReady(true);
-      } catch {
-        clearSessionToken();
-        router.replace("/");
+      } catch (bootError) {
+        handleBootFailure(bootError, router, setError);
       }
     }
 
@@ -266,17 +267,14 @@ export default function StaffPinsPage() {
       </div>
 
       {pending ? (
-        <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/40 p-4">
+        <div className="fixed inset-0 z-20 flex items-end justify-center overflow-y-auto bg-black/40 p-4 sm:items-center">
           <div className="w-full max-w-md rounded-lg bg-white p-5 shadow">
             <h2 className="mb-4 text-2xl font-semibold">Confirm with your PIN</h2>
-            <input
-              className="mb-4 min-h-12 w-full rounded-lg border px-3 text-lg"
-              placeholder="Owner PIN"
-              type="password"
-              inputMode="numeric"
-              value={ownerPin}
-              onChange={(event) => setOwnerPin(event.target.value)}
-            />
+            <p className="mb-2 text-lg">Owner PIN</p>
+            <PinDots value={ownerPin} />
+            <div className="mb-4 flex justify-center">
+              <PinPad value={ownerPin} onChange={setOwnerPin} />
+            </div>
             <div className="flex gap-2">
               <button
                 type="button"

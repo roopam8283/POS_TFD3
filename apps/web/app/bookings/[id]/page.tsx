@@ -24,9 +24,13 @@ import {
   type BookingView,
   type MenuItemView,
 } from "../../../lib/api";
-import { paiseToRupees, rupeesToPaise } from "../../../lib/money";
+import { formatRupees, paiseToRupees, rupeesToPaise } from "../../../lib/money";
 import { ApprovalPinPopup } from "../../../components/ApprovalPinPopup";
-import { clearSessionToken, getSessionToken } from "../../../lib/session";
+import { ConfirmDialog } from "../../../components/ConfirmDialog";
+import { StatusBadge } from "../../../components/StatusBadge";
+import { formatDisplayDateTime } from "../../../lib/dates";
+import { getSessionToken } from "../../../lib/session";
+import { handleBootFailure } from "../../../lib/boot";
 
 export default function BookingDetailPage() {
   const router = useRouter();
@@ -42,6 +46,8 @@ export default function BookingDetailPage() {
   const [canPay, setCanPay] = useState(false);
   const [approval, setApproval] = useState<"price" | "guests" | "refund" | null>(null);
   const [refundPaymentId, setRefundPaymentId] = useState("");
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [confirmRefund, setConfirmRefund] = useState(false);
 
   async function load(): Promise<void> {
     const result = await fetchBooking(params.id);
@@ -70,9 +76,8 @@ export default function BookingDetailPage() {
           const menu = await fetchMenu(banquet.id);
           setExtras(menu.categories.flatMap((category) => category.items));
         }
-      } catch {
-        clearSessionToken();
-        router.replace("/");
+      } catch (bootError) {
+        handleBootFailure(bootError, router, setError);
       }
     }
     void boot();
@@ -106,11 +111,11 @@ export default function BookingDetailPage() {
       </div>
       {error ? <p className="mb-4 text-lg text-red-700">{error}</p> : null}
       <section className="mb-6 rounded-lg bg-white p-4 shadow">
-        <p className="text-lg">{booking.eventType} · {booking.hallName} · {booking.status}</p>
+        <p className="flex flex-wrap items-center gap-2 text-lg">{booking.eventType} · {booking.hallName} <StatusBadge status={booking.status} /></p>
         <p>{booking.customerPhone}</p>
-        <p>{booking.startsAt} to {booking.endsAt}</p>
-        <p>Guests {booking.guestCount} · package Rs {paiseToRupees(booking.packagePerPlatePaise)}</p>
-        <p>Advance Rs {paiseToRupees(booking.advancePaise)} · balance Rs {paiseToRupees(booking.balancePaise)}</p>
+        <p>{formatDisplayDateTime(booking.startsAt)} to {formatDisplayDateTime(booking.endsAt)}</p>
+        <p>Guests {booking.guestCount} · package {formatRupees(booking.packagePerPlatePaise)}</p>
+        <p>Advance {formatRupees(booking.advancePaise)} · balance {formatRupees(booking.balancePaise)}</p>
         {booking.specialRequests ? <p>Special: {booking.specialRequests}</p> : null}
       </section>
 
@@ -121,7 +126,7 @@ export default function BookingDetailPage() {
           </button>
         ) : null}
         {booking.status !== "cancelled" && booking.status !== "completed" ? (
-          <button type="button" className="min-h-12 rounded-lg bg-white px-4 shadow" onClick={() => { void run(() => cancelBooking(booking.id, "Cancelled from booking screen")); }}>
+          <button type="button" className="min-h-12 rounded-lg bg-red-700 px-4 text-white" onClick={() => setConfirmCancel(true)}>
             Cancel
           </button>
         ) : null}
@@ -136,7 +141,7 @@ export default function BookingDetailPage() {
       <section className="mb-6 rounded-lg bg-white p-4 shadow">
         <h2 className="mb-3 text-2xl font-semibold">Notes</h2>
         {booking.noteHistory.map((row) => (
-          <p key={row.id} className="mb-2">{row.author.name} · {row.createdAt}: {row.body}</p>
+          <p key={row.id} className="mb-2">{row.author.name} · {formatDisplayDateTime(row.createdAt)}: {row.body}</p>
         ))}
         <div className="mt-3 flex gap-3">
           <input className="min-h-12 flex-1 rounded-lg border px-3" value={note} onChange={(e) => setNote(e.target.value)} />
@@ -151,9 +156,9 @@ export default function BookingDetailPage() {
           <h2 className="mb-3 text-2xl font-semibold">Advance / part payment</h2>
           {booking.payments.map((payment) => (
             <div key={payment.id} className="mb-2 flex justify-between">
-              <p>{payment.method} Rs {paiseToRupees(payment.amountPaise)}</p>
+              <p>{payment.method} {formatRupees(payment.amountPaise)}</p>
               {booking.status === "cancelled" ? null : (
-                <button type="button" className="underline" onClick={() => { setRefundPaymentId(payment.id); setApproval("refund"); }}>
+                <button type="button" className="min-h-12 rounded-lg bg-red-700 px-4 text-white" onClick={() => { setRefundPaymentId(payment.id); setConfirmRefund(true); }}>
                   Refund
                 </button>
               )}
@@ -179,8 +184,8 @@ export default function BookingDetailPage() {
 
       {booking.status === "cancelled" && canPay
         ? booking.payments.map((payment) => (
-            <button key={payment.id} type="button" className="mb-2 mr-2 min-h-12 rounded-lg bg-white px-4 shadow" onClick={() => { setRefundPaymentId(payment.id); setApproval("refund"); }}>
-              Refund {payment.method} Rs {paiseToRupees(payment.amountPaise)}
+            <button key={payment.id} type="button" className="mb-2 mr-2 min-h-12 rounded-lg bg-red-700 px-4 text-white" onClick={() => { setRefundPaymentId(payment.id); setConfirmRefund(true); }}>
+              Refund {payment.method} {formatRupees(payment.amountPaise)}
             </button>
           ))
         : null}
@@ -233,6 +238,28 @@ export default function BookingDetailPage() {
         </section>
       ) : null}
 
+      <ConfirmDialog
+        open={confirmCancel}
+        title="Cancel this booking?"
+        message="The booking will be marked cancelled."
+        confirmLabel="Cancel booking"
+        onCancel={() => setConfirmCancel(false)}
+        onConfirm={() => {
+          setConfirmCancel(false);
+          void run(() => cancelBooking(booking.id, "Cancelled from booking screen"));
+        }}
+      />
+      <ConfirmDialog
+        open={confirmRefund}
+        title="Refund this payment?"
+        message="A manager PIN is required after this confirmation."
+        confirmLabel="Continue"
+        onCancel={() => setConfirmRefund(false)}
+        onConfirm={() => {
+          setConfirmRefund(false);
+          setApproval("refund");
+        }}
+      />
       <ApprovalPinPopup
         open={approval !== null}
         title="Manager approval"

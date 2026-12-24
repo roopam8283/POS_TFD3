@@ -40,6 +40,24 @@ export function writeGuestModeFlag(
   storage.removeItem(GUEST_MODE_KEY);
 }
 
+export function readGuestModeActive(): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  return (
+    readGuestModeFlag(window.sessionStorage) ||
+    readGuestModeFlag(window.localStorage)
+  );
+}
+
+export function writeGuestModeActive(active: boolean): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  writeGuestModeFlag(window.sessionStorage, active);
+  writeGuestModeFlag(window.localStorage, active);
+}
+
 export function homeForRole(role: string): string {
   if (role === "owner" || role === "manager") {
     return "/manager/menu";
@@ -49,6 +67,12 @@ export function homeForRole(role: string): string {
   }
   if (role === "front_desk") {
     return "/rooms";
+  }
+  if (role === "cashier") {
+    return "/bookings";
+  }
+  if (role === "kitchen") {
+    return "/menu";
   }
   return "/";
 }

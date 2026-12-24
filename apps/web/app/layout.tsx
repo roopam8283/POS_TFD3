@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { GuestModeGuard } from "../components/GuestModeGuard";
-import { SessionHeader } from "../components/SessionHeader";
+import { AppProviders } from "../components/AppProviders";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -15,9 +14,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <GuestModeGuard />
-        <SessionHeader />
-        {children}
+        <AppProviders>{children}</AppProviders>
       </body>
     </html>
   );
