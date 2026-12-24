@@ -45,6 +45,7 @@ export default function FrontDeskRoomsPage() {
   const [guestCount, setGuestCount] = useState("1");
   const [expectedCheckOutDate, setExpectedCheckOutDate] = useState(tomorrowLabel());
   const [tariffRupees, setTariffRupees] = useState("");
+  const [guestGstin, setGuestGstin] = useState("");
 
   async function loadRooms(): Promise<void> {
     const result = await fetchRooms();
@@ -224,7 +225,8 @@ export default function FrontDeskRoomsPage() {
             <input className="mb-2 min-h-12 w-full rounded-lg border px-3" placeholder="Last four ID digits" value={idLastFour} onChange={(e) => setIdLastFour(e.target.value)} maxLength={4} />
             <input className="mb-2 min-h-12 w-full rounded-lg border px-3" placeholder="Guests" value={guestCount} onChange={(e) => setGuestCount(e.target.value)} />
             <input className="mb-2 min-h-12 w-full rounded-lg border px-3" placeholder="Expected checkout YYYY-MM-DD" value={expectedCheckOutDate} onChange={(e) => setExpectedCheckOutDate(e.target.value)} />
-            <input className="mb-4 min-h-12 w-full rounded-lg border px-3" placeholder="Tariff Rs" value={tariffRupees} onChange={(e) => setTariffRupees(e.target.value)} />
+            <input className="mb-2 min-h-12 w-full rounded-lg border px-3" placeholder="Tariff Rs" value={tariffRupees} onChange={(e) => setTariffRupees(e.target.value)} />
+            <input className="mb-4 min-h-12 w-full rounded-lg border px-3" placeholder="Company GSTIN (optional)" value={guestGstin} onChange={(e) => setGuestGstin(e.target.value)} />
             <div className="flex gap-2">
               <button
                 type="button"
@@ -245,6 +247,7 @@ export default function FrontDeskRoomsPage() {
                         guestCount: Number(guestCount),
                         expectedCheckOutDate,
                         tariffPaise,
+                        guestGstin: guestGstin.trim() || undefined,
                       });
                       setCheckInRoom(null);
                       router.push(`/stays/${result.stay.id}`);

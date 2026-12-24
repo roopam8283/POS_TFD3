@@ -1,15 +1,20 @@
 import type { Prisma } from "@pos/db";
 import {
-  renderBill,
+  renderBillSlip,
   renderBookingReceipt,
   renderEventSheet,
   renderKot,
   renderToken,
+  type BillRenderInput,
+  type BillRenderItem,
 } from "@pos/worker";
+import { billDateFromIsoDate, billDateLabel } from "./bill-date.js";
+import { loadTemplateVersion } from "./template-store.js";
 
 type Tx = Prisma.TransactionClient;
 
 type TaxBreakupLine = {
+  taxRateBps?: number;
   partAName: string;
   partAPaise: number;
   partBName: string;
@@ -119,6 +124,173 @@ export async function enqueueKotJobs(
   }
 }
 
+async function hsnForItem(
+  tx: Tx,
+  menuItemId: string,
+  stayRoomTypeHsn: string | undefined,
+  kind: BillRenderItem["kind"],
+): Promise<string> {
+  if (kind === "room_night" && stayRoomTypeHsn) {
+    return stayRoomTypeHsn;
+  }
+  const item = await tx.menuItem.findUnique({
+    where: { id: menuItemId },
+    include: { category: true },
+  });
+  return item?.category.hsnSac ?? "";
+}
+
+export async function buildBillRenderInput(
+  tx: Tx,
+  input: {
+    outletId: string;
+    billId: string;
+    isDuplicate?: boolean;
+    templateSnapshot?: BillRenderInput["template"];
+  },
+): Promise<{
+  renderInput: BillRenderInput;
+  zoneCode: string;
+  templateVersionId: string;
+}> {
+  const bill = await tx.bill.findFirstOrThrow({
+    where: { id: input.billId, outletId: input.outletId },
+    include: {
+      payments: true,
+      order: {
+        include: {
+          items: { orderBy: { createdAt: "asc" } },
+          zone: true,
+          table: true,
+          openedByUser: true,
+          booking: { include: { table: true } },
+        },
+      },
+      stay: {
+        include: {
+          room: { include: { roomType: true } },
+          lines: { where: { removed: false } },
+        },
+      },
+    },
+  });
+  const zoneCode = bill.zoneCode || bill.order.zone.code;
+  const template = input.templateSnapshot
+    ? { id: bill.templateVersionId ?? "", snapshot: input.templateSnapshot }
+    : await loadTemplateVersion(tx, input.outletId, bill.templateVersionId);
+
+  const stay = bill.stay;
+  const booking = bill.order.booking;
+  const roomHsn = stay?.room.roomType.hsnSac;
+  const items: BillRenderItem[] = [];
+
+  if (stay) {
+    for (const line of stay.lines.filter((row) => row.kind !== "discount")) {
+      const kind =
+        line.kind === "room_night" ||
+        line.kind === "room_service" ||
+        line.kind === "extra"
+          ? line.kind
+          : "item";
+      items.push({
+        quantity: line.quantity,
+        name: line.description,
+        unitPricePaise: line.unitPricePaise,
+        kind,
+        hsnSac: await hsnForItem(
+          tx,
+          line.menuItemId ?? bill.order.items[0]?.menuItemId ?? "",
+          roomHsn,
+          kind,
+        ),
+      });
+    }
+  } else {
+    for (const item of bill.order.items) {
+      items.push({
+        quantity: item.quantity,
+        name: item.itemName,
+        unitPricePaise: item.unitPricePaise,
+        kind: booking && item.itemName === "Banquet package" ? "package" : "item",
+        hsnSac: await hsnForItem(tx, item.menuItemId, undefined, "item"),
+      });
+    }
+  }
+
+  const paidPaise = bill.payments.reduce(
+    (sum, payment) => sum + payment.amountPaise,
+    0,
+  );
+  const changeDuePaise = bill.payments.reduce(
+    (sum, payment) => sum + (payment.changePaise ?? 0),
+    0,
+  );
+  const remaining = Math.max(
+    0,
+    bill.totalPaise - bill.advanceDeductedPaise - paidPaise,
+  );
+
+  const header: BillRenderInput["header"] = {};
+  if (zoneCode === "outdoor_stall") {
+    header.tokenNo = bill.order.orderNumber;
+    header.cashier = bill.order.openedByUser.name;
+  } else if (zoneCode === "banquet" && booking) {
+    header.eventName = booking.eventType;
+    header.bookingRef = bill.billNumber;
+    header.hall = booking.table.name;
+    header.eventDate = billDateLabel(booking.startsAt);
+    header.guestCount = booking.guestCount;
+    header.customerName = booking.customerName;
+  } else if (zoneCode === "rooms" && stay) {
+    header.roomNo = stay.room.number;
+    header.guestName = stay.guestName;
+    header.checkIn = billDateLabel(stay.checkedInAt);
+    header.checkOut = stay.checkedOutAt
+      ? billDateLabel(stay.checkedOutAt)
+      : billDateFromIsoDate(stay.expectedCheckOutDate);
+    header.nights = stay.lines.filter(
+      (line) => line.kind === "room_night" && !line.removed,
+    ).length;
+    if (stay.guestGstin) {
+      header.guestGstin = stay.guestGstin;
+    }
+  } else {
+    header.tableNo = bill.order.table?.name;
+    header.guestName = bill.order.guestName ?? undefined;
+    header.waiter = bill.order.openedByUser.name;
+  }
+
+  return {
+    zoneCode,
+    templateVersionId: template.id,
+    renderInput: {
+      template: template.snapshot,
+      zoneCode,
+      billNumber: bill.billNumber,
+      dateLabel: billDateLabel(bill.createdAt),
+      items,
+      taxBreakup: bill.taxBreakup as TaxBreakupLine[],
+      subtotalPaise: bill.subtotalPaise,
+      discountPaise: bill.discountPaise,
+      roundingPaise: bill.roundingPaise,
+      totalPaise: bill.totalPaise,
+      payments: bill.payments.map((payment) => ({
+        method: payment.method,
+        amountPaise: payment.amountPaise,
+        changePaise: payment.changePaise,
+      })),
+      changeDuePaise,
+      advancePaidPaise: bill.advanceDeductedPaise || undefined,
+      balanceDuePaise:
+        bill.advanceDeductedPaise > 0 && remaining > 0 ? remaining : undefined,
+      balancePaidPaise:
+        bill.advanceDeductedPaise > 0 && paidPaise > 0 ? paidPaise : undefined,
+      header,
+      isDuplicate: input.isDuplicate,
+    },
+  };
+}
+
 export async function enqueueBillJob(
   tx: Tx,
   input: {
@@ -130,47 +302,35 @@ export async function enqueueBillJob(
 ): Promise<{ id: string; status: string }> {
   const bill = await tx.bill.findFirstOrThrow({
     where: { id: input.billId, outletId: input.outletId },
-    include: {
-      payments: true,
-      order: { include: { items: true } },
-    },
   });
-  const outlet = await tx.outlet.findUniqueOrThrow({
-    where: { id: input.outletId },
+  const built = await buildBillRenderInput(tx, {
+    ...input,
+    // Reprints and later prints keep the version stored on first print.
   });
+  if (!bill.templateVersionId || !bill.zoneCode) {
+    await tx.bill.update({
+      where: { id: input.billId },
+      data: {
+        zoneCode: built.zoneCode,
+        templateVersionId: bill.templateVersionId ?? built.templateVersionId,
+      },
+    });
+  }
+  const slip = renderBillSlip(built.renderInput);
   const printer = await printerForStation(tx, input.outletId, "counter");
-  const taxBreakup = bill.taxBreakup as TaxBreakupLine[];
-  const renderedText = renderBill({
-    outletName: outlet.name,
-    outletAddress: outlet.address,
-    billNumber: bill.billNumber,
-    time: nowLabel(),
-    items: bill.order.items.map((item) => ({
-      quantity: item.quantity,
-      name: item.itemName,
-      unitPricePaise: item.unitPricePaise,
-    })),
-    taxBreakup,
-    discountPaise: bill.discountPaise,
-    roundingPaise: bill.roundingPaise,
-    totalPaise: bill.totalPaise,
-    payments: bill.payments.map((payment) => ({
-      method: payment.method,
-      amountPaise: payment.amountPaise,
-    })),
-    isDuplicate: input.isDuplicate,
-  });
-
   const job = await tx.printJob.create({
     data: {
       outletId: input.outletId,
       printerId: printer?.id,
       jobType: input.isDuplicate ? "reprint" : "bill",
-      payload: { billId: bill.id, billNumber: bill.billNumber },
-      renderedText,
+      payload: { billId: input.billId, billNumber: built.renderInput.billNumber },
+      renderedText: slip.text,
+      renderDocument: slip.document,
       printerTarget: printer?.ipAddress,
       isDuplicate: Boolean(input.isDuplicate),
       openDrawer: input.openDrawer,
+      templateVersionId: built.templateVersionId,
+      zoneCode: built.zoneCode,
       status: "queued",
     },
   });

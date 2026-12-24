@@ -6,6 +6,7 @@ import { requireCashier, requireOrderTaker } from "../plugins/auth.js";
 import { enqueueBillJob } from "../print/enqueue.js";
 import { calculateBill } from "../billing/calculate.js";
 import { financialYearLabel } from "../billing/financial-year.js";
+import { nextBillNumber } from "../billing/bill-number.js";
 import {
   ApprovalError,
   recordApproval,
@@ -147,35 +148,6 @@ async function loadBill(
   return bill;
 }
 
-async function nextBillNumber(
-  tx: Tx,
-  outletId: string,
-  financialYear: string,
-): Promise<string> {
-  await tx.billSequence.upsert({
-    where: {
-      outletId_financialYear: { outletId, financialYear },
-    },
-    create: { outletId, financialYear, lastNumber: 0 },
-    update: {},
-  });
-
-  const rows = await tx.$queryRaw<Array<{ last_number: number }>>`
-    SELECT last_number
-    FROM bill_sequences
-    WHERE outlet_id = ${outletId}::uuid
-      AND financial_year = ${financialYear}
-    FOR UPDATE
-  `;
-  const lastNumber = rows[0]?.last_number ?? 0;
-  const nextNumber = lastNumber + 1;
-  await tx.billSequence.update({
-    where: { outletId_financialYear: { outletId, financialYear } },
-    data: { lastNumber: nextNumber },
-  });
-  return `${financialYear}-${nextNumber}`;
-}
-
 async function calculateForOrder(
   db: Tx | AppDeps["prisma"],
   order: OrderForBill,
@@ -251,6 +223,7 @@ export async function registerBillRoutes(
             tx,
             user.outletId,
             financialYear,
+            order.zone.code,
           );
 
           const booking = await tx.booking.findFirst({
@@ -281,6 +254,7 @@ export async function registerBillRoutes(
               totalPaise: calc.totalPaise,
               taxBreakup: calc.taxBreakup,
               advanceDeductedPaise,
+              zoneCode: order.zone.code,
             },
           });
           if (booking) {

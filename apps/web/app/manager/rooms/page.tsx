@@ -44,7 +44,9 @@ export default function ManagerRoomsPage() {
   const [rooms, setRooms] = useState<RoomView[]>([]);
   const [typeName, setTypeName] = useState("");
   const [typeTax, setTypeTax] = useState("12");
+  const [typeHsn, setTypeHsn] = useState("");
   const [taxDrafts, setTaxDrafts] = useState<Record<string, string>>({});
+  const [hsnDrafts, setHsnDrafts] = useState<Record<string, string>>({});
   const [form, setForm] = useState<RoomForm>(EMPTY_ROOM);
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
@@ -62,6 +64,11 @@ export default function ManagerRoomsPage() {
           roomType.id,
           bpsToPercent(roomType.taxRateBps),
         ]),
+      ),
+    );
+    setHsnDrafts(
+      Object.fromEntries(
+        types.roomTypes.map((roomType) => [roomType.id, roomType.hsnSac ?? ""]),
       ),
     );
     setForm((current) => ({
@@ -110,8 +117,13 @@ export default function ManagerRoomsPage() {
       return;
     }
     try {
-      await createRoomType({ name: typeName.trim(), taxRateBps });
+      await createRoomType({
+        name: typeName.trim(),
+        taxRateBps,
+        hsnSac: typeHsn.trim(),
+      });
       setTypeName("");
+      setTypeHsn("");
       await load();
       setError("");
     } catch (createError) {
@@ -224,6 +236,12 @@ export default function ManagerRoomsPage() {
             value={typeTax}
             onChange={(event) => setTypeTax(event.target.value)}
           />
+          <input
+            className="min-h-14 rounded-lg border px-4 text-lg"
+            placeholder="HSN/SAC (optional)"
+            value={typeHsn}
+            onChange={(event) => setTypeHsn(event.target.value)}
+          />
           <button
             type="button"
             className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
@@ -250,6 +268,36 @@ export default function ManagerRoomsPage() {
                 })
               }
             />
+            <input
+              className="min-h-12 rounded-lg border px-4 text-lg"
+              placeholder="HSN/SAC"
+              value={hsnDrafts[roomType.id] ?? ""}
+              onChange={(event) =>
+                setHsnDrafts({
+                  ...hsnDrafts,
+                  [roomType.id]: event.target.value,
+                })
+              }
+            />
+            <button
+              type="button"
+              className="min-h-12 rounded-lg bg-stone-200 px-4"
+              onClick={() => {
+                void updateRoomType(roomType.id, {
+                  hsnSac: hsnDrafts[roomType.id] ?? "",
+                })
+                  .then(() => load())
+                  .catch((saveError: unknown) => {
+                    setError(
+                      saveError instanceof Error
+                        ? saveError.message
+                        : "Save failed",
+                    );
+                  });
+              }}
+            >
+              Save HSN
+            </button>
             <button
               type="button"
               className="min-h-12 rounded-lg bg-stone-200 px-4"

@@ -32,6 +32,7 @@ const createOrderSchema = z.object({
   zoneId: z.string().uuid(),
   tableId: z.string().uuid().optional(),
   roomId: z.string().uuid().optional(),
+  guestName: z.string().trim().max(80).optional(),
 });
 
 const addItemSchema = z.object({
@@ -118,6 +119,7 @@ function serializeOrder(order: OrderWithItems) {
     roomNumber: order.room?.number ?? null,
     openedByUserId: order.openedByUserId,
     orderNumber: order.orderNumber,
+    guestName: order.guestName,
     status: order.status,
     items: order.items.map((item) => ({
       id: item.id,
@@ -422,6 +424,7 @@ export async function registerOrderRoutes(
               stayId,
               openedByUserId: user.id,
               orderNumber: await nextOrderNumber(tx, user.outletId),
+              guestName: body.data.guestName,
               status: "open",
             },
             include: { items: true, room: { select: { number: true } } },
@@ -463,6 +466,44 @@ export async function registerOrderRoutes(
       try {
         const order = await loadOrder(deps.prisma, user.outletId, params.data.id);
         return { order: serializeOrder(order) };
+      } catch (error) {
+        if (sendRuleError(reply, error)) {
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.patch(
+    "/orders/:id",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const user = await requireOrdersRole(request.authUser, reply);
+      if (!user) {
+        return;
+      }
+      const params = idParamsSchema.safeParse(request.params);
+      const body = z
+        .object({ guestName: z.string().trim().max(80) })
+        .safeParse(request.body);
+      if (!params.success || !body.success) {
+        return reply.code(400).send({ error: "Invalid order update" });
+      }
+      try {
+        const order = await loadOrder(deps.prisma, user.outletId, params.data.id);
+        if (order.status !== "open" && order.status !== "kot_sent" && order.status !== "served") {
+          throw new OrderRuleError(409, "Order cannot be edited");
+        }
+        const updated = await deps.prisma.order.update({
+          where: { id: order.id },
+          data: { guestName: body.data.guestName || null },
+          include: {
+            items: { orderBy: { createdAt: "asc" } },
+            room: { select: { number: true } },
+          },
+        });
+        return { order: serializeOrder(updated) };
       } catch (error) {
         if (sendRuleError(reply, error)) {
           return;

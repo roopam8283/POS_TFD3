@@ -63,7 +63,9 @@ export default function ManagerMenuPage() {
   const [isOwner, setIsOwner] = useState(false);
   const [categoryName, setCategoryName] = useState("");
   const [categorySortOrder, setCategorySortOrder] = useState("0");
+  const [categoryHsn, setCategoryHsn] = useState("");
   const [renameDrafts, setRenameDrafts] = useState<Record<string, string>>({});
+  const [hsnDrafts, setHsnDrafts] = useState<Record<string, string>>({});
 
   async function loadMenu(): Promise<void> {
     const menu = await fetchManagerMenu();
@@ -71,6 +73,11 @@ export default function ManagerMenuPage() {
     setRenameDrafts(
       Object.fromEntries(
         menu.categories.map((category) => [category.id, category.name]),
+      ),
+    );
+    setHsnDrafts(
+      Object.fromEntries(
+        menu.categories.map((category) => [category.id, category.hsnSac ?? ""]),
       ),
     );
     const firstActive = menu.categories.find((category) => category.isActive);
@@ -214,9 +221,14 @@ export default function ManagerMenuPage() {
       return;
     }
     try {
-      await createMenuCategory({ name: categoryName.trim(), sortOrder });
+      await createMenuCategory({
+        name: categoryName.trim(),
+        sortOrder,
+        hsnSac: categoryHsn.trim(),
+      });
       setCategoryName("");
       setCategorySortOrder("0");
+      setCategoryHsn("");
       await loadMenu();
       setError("");
     } catch (createError) {
@@ -380,6 +392,15 @@ export default function ManagerMenuPage() {
               Staff and PINs
             </button>
           ) : null}
+          {isOwner ? (
+            <button
+              type="button"
+              className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
+              onClick={() => router.push("/owner/bill-template")}
+            >
+              Bill template
+            </button>
+          ) : null}
           <button
             type="button"
             className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
@@ -462,6 +483,12 @@ export default function ManagerMenuPage() {
             value={categorySortOrder}
             onChange={(event) => setCategorySortOrder(event.target.value)}
           />
+          <input
+            className="min-h-14 rounded-lg border px-4 text-lg"
+            placeholder="HSN/SAC (optional)"
+            value={categoryHsn}
+            onChange={(event) => setCategoryHsn(event.target.value)}
+          />
           <button
             type="button"
             className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
@@ -488,6 +515,36 @@ export default function ManagerMenuPage() {
                   }))
                 }
               />
+              <input
+                className="min-h-14 w-40 rounded-lg border px-4 text-lg"
+                placeholder="HSN/SAC"
+                value={hsnDrafts[category.id] ?? ""}
+                onChange={(event) =>
+                  setHsnDrafts((current) => ({
+                    ...current,
+                    [category.id]: event.target.value,
+                  }))
+                }
+              />
+              <button
+                type="button"
+                className="min-h-14 rounded-lg bg-stone-200 px-5 text-lg"
+                onClick={() => {
+                  void updateMenuCategory(category.id, {
+                    hsnSac: hsnDrafts[category.id] ?? "",
+                  })
+                    .then(() => loadMenu())
+                    .catch((saveError: unknown) => {
+                      setError(
+                        saveError instanceof Error
+                          ? saveError.message
+                          : "Save failed",
+                      );
+                    });
+                }}
+              >
+                Save HSN
+              </button>
               <span className="text-lg text-stone-600">
                 Order {category.sortOrder}
                 {category.isActive ? "" : " · inactive"}

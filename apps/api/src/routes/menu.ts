@@ -11,11 +11,13 @@ const idParamsSchema = z.object({
 const categoryCreateSchema = z.object({
   name: z.string().trim().min(1),
   sortOrder: z.number().int().optional(),
+  hsnSac: z.string().trim().max(16).optional(),
 });
 
 const categoryPatchSchema = z.object({
   name: z.string().trim().min(1).optional(),
   sortOrder: z.number().int().optional(),
+  hsnSac: z.string().trim().max(16).optional(),
 });
 
 const itemCreateSchema = z.object({
@@ -166,6 +168,7 @@ export async function registerMenuRoutes(
           id: category.id,
           name: category.name,
           sortOrder: category.sortOrder,
+          hsnSac: category.hsnSac,
           isActive: category.isActive,
           items: category.items.map((item) => ({
             id: item.id,
@@ -203,6 +206,7 @@ export async function registerMenuRoutes(
               outletId: user.outletId,
               name: body.data.name,
               sortOrder: body.data.sortOrder ?? 0,
+              hsnSac: body.data.hsnSac ?? "",
             },
           });
           await tx.auditLog.create({

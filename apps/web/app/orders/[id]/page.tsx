@@ -16,6 +16,7 @@ import {
   serveOrder,
   splitOrder,
   transferOrder,
+  updateOrderGuestName,
   updateOrderItem,
   voidOrder,
   type MenuCategoryView,
@@ -41,10 +42,12 @@ export default function OrderPage() {
     quantity: number;
   } | null>(null);
   const [voidOpen, setVoidOpen] = useState(false);
+  const [guestName, setGuestName] = useState("");
 
   async function reload(orderId: string): Promise<OrderView> {
     const result = await fetchOrder(orderId);
     setOrder(result.order);
+    setGuestName(result.order.guestName ?? "");
     const menu = await fetchMenu(result.order.zoneId);
     setCategories(menu.categories);
     const tableList = await fetchTables(result.order.zoneId);
@@ -124,6 +127,29 @@ export default function OrderPage() {
       </div>
 
       {error ? <p className="mb-4 text-lg text-red-700">{error}</p> : null}
+
+      {order.tableId ? (
+        <div className="mb-4 flex gap-2">
+          <input
+            className="min-h-12 flex-1 rounded-lg border px-3 text-lg"
+            placeholder="Guest name"
+            value={guestName}
+            onChange={(event) => setGuestName(event.target.value)}
+          />
+          <button
+            type="button"
+            className="min-h-12 rounded-lg bg-white px-4 text-lg shadow"
+            onClick={() => {
+              void run(async () => {
+                const result = await updateOrderGuestName(order.id, guestName);
+                setOrder(result.order);
+              });
+            }}
+          >
+            Save guest
+          </button>
+        </div>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section>

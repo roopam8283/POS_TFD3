@@ -1,5 +1,5 @@
 import type { PrismaClient, Printer, PrintJob } from "@pos/db";
-import { encodeEscPos } from "./escpos.js";
+import { encodeDocument, encodeEscPos, type RenderDocument } from "./escpos.js";
 import { sendToPrinter } from "./send.js";
 
 const MAX_ATTEMPTS = 3;
@@ -44,9 +44,13 @@ export async function processJob(
       if (printer.connectionType !== "network" || !printer.ipAddress) {
         throw new Error("Only network printers are supported in this step");
       }
-      const bytes = encodeEscPos(job.renderedText, {
-        openDrawer: job.openDrawer,
-      });
+      const document = job.renderDocument as RenderDocument | null;
+      const bytes =
+        document && Array.isArray(document.parts)
+          ? encodeDocument(document, { openDrawer: job.openDrawer })
+          : encodeEscPos(job.renderedText, {
+              openDrawer: job.openDrawer,
+            });
       await send(printer.ipAddress, printer.port, bytes);
       await prisma.printJob.update({
         where: { id: job.id },

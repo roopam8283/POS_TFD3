@@ -17,11 +17,13 @@ const idParamsSchema = z.object({ id: z.string().uuid() });
 const roomTypeCreateSchema = z.object({
   name: z.string().trim().min(1),
   taxRateBps: z.number(),
+  hsnSac: z.string().trim().max(16).optional(),
 });
 
 const roomTypePatchSchema = z.object({
   name: z.string().trim().min(1).optional(),
   taxRateBps: z.number().optional(),
+  hsnSac: z.string().trim().max(16).optional(),
 });
 
 const roomCreateSchema = z.object({
@@ -80,11 +82,13 @@ function serializeRoomType(roomType: {
   id: string;
   name: string;
   taxRateBps: number;
+  hsnSac: string;
 }) {
   return {
     id: roomType.id,
     name: roomType.name,
     taxRateBps: roomType.taxRateBps,
+    hsnSac: roomType.hsnSac,
   };
 }
 
@@ -179,6 +183,7 @@ export async function registerRoomRoutes(
               outletId: user.outletId,
               name: body.data.name,
               taxRateBps: body.data.taxRateBps,
+              hsnSac: body.data.hsnSac ?? "",
             },
           });
           await tx.auditLog.create({

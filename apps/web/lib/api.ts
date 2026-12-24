@@ -102,6 +102,7 @@ export type ManagerMenuCategory = {
   id: string;
   name: string;
   sortOrder: number;
+  hsnSac: string;
   isActive: boolean;
   items: ManagerMenuItem[];
 };
@@ -125,6 +126,7 @@ export function fetchManagerMenu(): Promise<{
 export function createMenuCategory(body: {
   name: string;
   sortOrder: number;
+  hsnSac?: string;
 }): Promise<{ category: ManagerMenuCategory }> {
   return apiRequest("/manager/categories", {
     method: "POST",
@@ -134,7 +136,7 @@ export function createMenuCategory(body: {
 
 export function updateMenuCategory(
   id: string,
-  body: { name?: string; sortOrder?: number },
+  body: { name?: string; sortOrder?: number; hsnSac?: string },
 ): Promise<{ category: ManagerMenuCategory }> {
   return apiRequest(`/manager/categories/${id}`, {
     method: "PATCH",
@@ -354,6 +356,7 @@ export type OrderView = {
   stayId: string | null;
   roomNumber: string | null;
   orderNumber: string;
+  guestName: string | null;
   status: string;
   items: OrderItemView[];
   totals: { subtotalPaise: number; taxPaise: number; totalPaise: number };
@@ -426,6 +429,7 @@ export type RoomTypeView = {
   id: string;
   name: string;
   taxRateBps: number;
+  hsnSac: string;
 };
 
 export type RoomStatus = "vacant" | "occupied" | "cleaning" | "out_of_service";
@@ -453,6 +457,7 @@ export function fetchRoomTypes(): Promise<{ roomTypes: RoomTypeView[] }> {
 export function createRoomType(body: {
   name: string;
   taxRateBps: number;
+  hsnSac?: string;
 }): Promise<{ roomType: RoomTypeView }> {
   return apiRequest("/manager/room-types", {
     method: "POST",
@@ -462,7 +467,7 @@ export function createRoomType(body: {
 
 export function updateRoomType(
   id: string,
-  body: { name?: string; taxRateBps?: number },
+  body: { name?: string; taxRateBps?: number; hsnSac?: string },
 ): Promise<{ roomType: RoomTypeView }> {
   return apiRequest(`/manager/room-types/${id}`, {
     method: "PATCH",
@@ -544,6 +549,16 @@ export function createOrder(body: {
 
 export function fetchOrder(id: string): Promise<{ order: OrderView }> {
   return apiRequest(`/orders/${id}`);
+}
+
+export function updateOrderGuestName(
+  id: string,
+  guestName: string,
+): Promise<{ order: OrderView }> {
+  return apiRequest(`/orders/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ guestName }),
+  });
 }
 
 export function addOrderItem(
@@ -1100,6 +1115,7 @@ export type StayView = {
   roomNumber: string;
   guestName: string;
   guestPhone: string;
+  guestGstin: string | null;
   idType: string;
   idLastFour: string;
   guestCount: number;
@@ -1133,6 +1149,7 @@ export function checkInStay(body: {
   guestCount: number;
   expectedCheckOutDate: string;
   tariffPaise: number;
+  guestGstin?: string;
 }): Promise<{ stay: StayView }> {
   return apiRequest("/stays", { method: "POST", body: JSON.stringify(body) });
 }
@@ -1236,4 +1253,146 @@ export function creditStay(
 
 export function printStay(id: string): Promise<{ printJob: { id: string } }> {
   return apiRequest(`/stays/${id}/print`, { method: "POST" });
+}
+
+export function updateStayGstin(
+  id: string,
+  guestGstin: string,
+): Promise<{ stay: StayView }> {
+  return apiRequest(`/stays/${id}/gstin`, {
+    method: "PATCH",
+    body: JSON.stringify({ guestGstin }),
+  });
+}
+
+export type BillTemplateSnapshot = {
+  title: string;
+  businessName: string;
+  addressLines: string[];
+  phones: string;
+  gstin: string;
+  fssai: string;
+  footerText: string;
+  signatoryLine: string;
+  toggles: {
+    serialColumn: boolean;
+    guestName: boolean;
+    waiter: boolean;
+    table: boolean;
+    taxBreakup: boolean;
+    paymentLines: boolean;
+    signatory: boolean;
+    hsnSac: boolean;
+  };
+  style: {
+    nameBoxed: boolean;
+    nameSize: "normal" | "double" | "double_height";
+    totalSize: "normal" | "double" | "double_height";
+    dividerChar: string;
+    currencyMode: "symbol" | "rs" | "none";
+    nameAsRaster: boolean;
+    copies: number;
+    paperWidthChars: 42 | 48;
+    roomNightsMode: "per_night" | "summarised";
+  };
+  zoneOverrides: Record<
+    string,
+    {
+      toggles?: Partial<BillTemplateSnapshot["toggles"]>;
+      copies?: number;
+      footerText?: string;
+    }
+  >;
+};
+
+export type BillTemplateView = {
+  snapshot: BillTemplateSnapshot;
+  versionId: string;
+  versions: Array<{
+    id: string;
+    versionNumber: number;
+    createdAt: string;
+    createdByName: string | null;
+  }>;
+  outlet: {
+    name: string;
+    address: string;
+    phone: string;
+    gstin: string;
+    fssai: string;
+    paperWidthChars: number;
+  };
+  series: {
+    financialYear: string;
+    locked: boolean;
+    mode: string;
+    prefix: string;
+    startNumber: number;
+    zonePrefixes: Record<string, string>;
+    nextNumbers: Record<string, string>;
+  };
+};
+
+export function fetchBillTemplate(): Promise<BillTemplateView> {
+  return apiRequest("/owner/bill-template");
+}
+
+export function previewBillTemplate(body: {
+  zoneCode: string;
+  snapshot?: BillTemplateSnapshot;
+}): Promise<{ text: string }> {
+  return apiRequest("/owner/bill-template/preview", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function printTestBill(body: {
+  zoneCode: string;
+  snapshot?: BillTemplateSnapshot;
+}): Promise<{ printJob: { id: string }; text: string }> {
+  return apiRequest("/owner/bill-template/test-print", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function saveBillTemplate(body: {
+  snapshot: BillTemplateSnapshot;
+  phone?: string;
+  gstin?: string;
+  fssai?: string;
+  paperWidthChars?: 42 | 48;
+  approverUserId: string;
+  managerPin: string;
+}): Promise<{ versionId: string; versionNumber: number }> {
+  return apiRequest("/owner/bill-template", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function restoreBillTemplate(body: {
+  versionId: string;
+  approverUserId: string;
+  managerPin: string;
+}): Promise<{ versionId: string; versionNumber: number }> {
+  return apiRequest("/owner/bill-template/restore", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function saveBillSeries(body: {
+  mode: "shared" | "per_zone";
+  prefix: string;
+  startNumber: number;
+  zonePrefixes?: Record<string, string>;
+  approverUserId: string;
+  managerPin: string;
+}): Promise<{ series: BillTemplateView["series"] }> {
+  return apiRequest("/owner/bill-series", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
 }

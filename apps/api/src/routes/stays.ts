@@ -14,6 +14,7 @@ import {
 import { approvalFields } from "../approvals/body.js";
 import { assertDayOpen } from "../day-end/closed.js";
 import { financialYearLabel } from "../billing/financial-year.js";
+import { nextBillNumber } from "../billing/bill-number.js";
 import { enqueueBillJob } from "../print/enqueue.js";
 import { OrderRuleError } from "../orders/state.js";
 import {
@@ -50,6 +51,7 @@ const checkInSchema = z.object({
   guestCount: z.number().int().positive(),
   expectedCheckOutDate: z.string().regex(DATE),
   tariffPaise: z.number(),
+  guestGstin: z.string().trim().max(15).optional(),
 });
 
 const advanceSchema = z.object({
@@ -193,6 +195,7 @@ async function serializeStay(
     roomNumber: stay.room.number,
     guestName: stay.guestName,
     guestPhone: stay.guestPhone,
+    guestGstin: stay.guestGstin,
     idType: stay.idType,
     idLastFour: stay.idLastFour,
     guestCount: stay.guestCount,
@@ -233,31 +236,6 @@ async function serializeStay(
     refunds: stay.refunds,
     creditNotes: stay.creditNotes,
   };
-}
-
-async function nextBillNumber(
-  tx: Tx,
-  outletId: string,
-  financialYear: string,
-): Promise<string> {
-  await tx.billSequence.upsert({
-    where: { outletId_financialYear: { outletId, financialYear } },
-    create: { outletId, financialYear, lastNumber: 0 },
-    update: {},
-  });
-  const rows = await tx.$queryRaw<Array<{ last_number: number }>>`
-    SELECT last_number
-    FROM bill_sequences
-    WHERE outlet_id = ${outletId}::uuid
-      AND financial_year = ${financialYear}
-    FOR UPDATE
-  `;
-  const nextNumber = (rows[0]?.last_number ?? 0) + 1;
-  await tx.billSequence.update({
-    where: { outletId_financialYear: { outletId, financialYear } },
-    data: { lastNumber: nextNumber },
-  });
-  return `${financialYear}-${nextNumber}`;
 }
 
 async function nextOrderNumber(tx: Tx, outletId: string): Promise<string> {
@@ -402,6 +380,7 @@ export async function registerStayRoutes(
               createdByUserId: user.id,
               guestName: body.data.guestName,
               guestPhone: body.data.guestPhone,
+              guestGstin: body.data.guestGstin || null,
               idType: body.data.idType,
               idLastFour: body.data.idLastFour,
               guestCount: body.data.guestCount,
@@ -861,6 +840,7 @@ export async function registerStayRoutes(
             tx,
             user.outletId,
             financialYear,
+            "rooms",
           );
           const bill = await tx.bill.create({
             data: {
@@ -875,6 +855,7 @@ export async function registerStayRoutes(
               totalPaise: calc.totalPaise,
               taxBreakup: calc.taxBreakup,
               advanceDeductedPaise,
+              zoneCode: "rooms",
               status: "paid",
             },
           });
@@ -1093,6 +1074,46 @@ export async function registerStayRoutes(
           await writeOutbox(tx, user.outletId, "stay.credit_note", {
             stayId: existing.id,
             amountPaise: body.data.amountPaise,
+          });
+          return loadStay(tx, user.outletId, existing.id);
+        });
+        return { stay: await serializeStay(deps.prisma, stay!) };
+      } catch (error) {
+        if (sendKnownError(reply, error)) {
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.patch(
+    "/stays/:id/gstin",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const user = actorOrThrow(request.authUser);
+      if (!requireStayStaff(user)) {
+        return reply.code(403).send({ error: "Forbidden" });
+      }
+      const params = idParamsSchema.safeParse(request.params);
+      const body = z
+        .object({ guestGstin: z.string().trim().max(15) })
+        .safeParse(request.body);
+      if (!params.success || !body.success) {
+        return reply.code(400).send({ error: "Invalid GSTIN" });
+      }
+      try {
+        const stay = await deps.prisma.$transaction(async (tx) => {
+          const existing = await loadStay(tx, user.outletId, params.data.id);
+          if (!existing) {
+            throw new OrderRuleError(404, "Stay not found");
+          }
+          if (existing.folioLocked) {
+            throw new OrderRuleError(409, "Folio is locked");
+          }
+          await tx.stay.update({
+            where: { id: existing.id },
+            data: { guestGstin: body.data.guestGstin || null },
           });
           return loadStay(tx, user.outletId, existing.id);
         });

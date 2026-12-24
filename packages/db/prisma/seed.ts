@@ -139,6 +139,7 @@ async function seed(): Promise<void> {
       taxPartAName: "CGST",
       taxPartBName: "SGST",
       banquetBufferMinutes: 30,
+      paperWidthChars: 42,
     },
     create: {
       name: "Top Family Dhaba",
@@ -149,6 +150,7 @@ async function seed(): Promise<void> {
       taxPartAName: "CGST",
       taxPartBName: "SGST",
       banquetBufferMinutes: 30,
+      paperWidthChars: 42,
     },
   });
 
@@ -355,6 +357,73 @@ async function seed(): Promise<void> {
         role: user.role,
         pinHash,
       },
+    });
+  }
+
+  const owner = await prisma.user.findFirst({
+    where: { outletId: outlet.id, role: "owner" },
+  });
+  const existingTemplate = await prisma.billTemplate.findUnique({
+    where: { outletId: outlet.id },
+  });
+  if (!existingTemplate) {
+    const snapshot = {
+      title: "Tax Invoice",
+      businessName: outlet.name,
+      addressLines: outlet.address ? [outlet.address] : [],
+      phones: outlet.phone,
+      gstin: outlet.gstin,
+      fssai: outlet.fssai,
+      footerText: "",
+      signatoryLine: "Auth. Signatory",
+      toggles: {
+        serialColumn: true,
+        guestName: true,
+        waiter: true,
+        table: true,
+        taxBreakup: true,
+        paymentLines: true,
+        signatory: true,
+        hsnSac: false,
+      },
+      style: {
+        nameBoxed: true,
+        nameSize: "double",
+        totalSize: "double",
+        dividerChar: "-",
+        currencyMode: "rs",
+        nameAsRaster: false,
+        copies: 1,
+        paperWidthChars: 42,
+        roomNightsMode: "per_night",
+      },
+      zoneOverrides: {
+        outdoor_stall: {
+          toggles: {
+            serialColumn: false,
+            guestName: false,
+            waiter: false,
+            table: false,
+            signatory: false,
+          },
+          copies: 1,
+        },
+      },
+    };
+    const version = await prisma.billTemplateVersion.create({
+      data: {
+        outletId: outlet.id,
+        versionNumber: 1,
+        snapshot,
+        createdByUserId: owner?.id,
+      },
+    });
+    const template = await prisma.billTemplate.create({
+      data: { outletId: outlet.id, currentVersionId: version.id },
+    });
+    await prisma.billTemplateVersion.update({
+      where: { id: version.id },
+      data: { templateId: template.id },
     });
   }
 

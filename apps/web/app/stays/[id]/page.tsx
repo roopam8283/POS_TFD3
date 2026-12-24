@@ -15,6 +15,7 @@ import {
   fetchStay,
   printStay,
   refundStay,
+  updateStayGstin,
   type StayView,
 } from "../../../lib/api";
 import { ApprovalPinPopup } from "../../../components/ApprovalPinPopup";
@@ -105,6 +106,39 @@ export default function StayFolioPage() {
         </button>
       </div>
       {error ? <p className="mb-4 text-lg text-red-700">{error}</p> : null}
+
+      {!stay.folioLocked ? (
+        <div className="mb-4 flex gap-2">
+          <input
+            className="min-h-12 flex-1 rounded-lg border px-3 text-lg"
+            placeholder="Company GSTIN (optional)"
+            defaultValue={stay.guestGstin ?? ""}
+            id="guest-gstin"
+          />
+          <button
+            type="button"
+            className="min-h-12 rounded-lg bg-white px-4 text-lg shadow"
+            onClick={() => {
+              const input = document.getElementById(
+                "guest-gstin",
+              ) as HTMLInputElement | null;
+              void updateStayGstin(stay.id, input?.value ?? "")
+                .then((result) => setStay(result.stay))
+                .catch((gstinError: unknown) => {
+                  setError(
+                    gstinError instanceof Error
+                      ? gstinError.message
+                      : "GSTIN save failed",
+                  );
+                });
+            }}
+          >
+            Save GSTIN
+          </button>
+        </div>
+      ) : stay.guestGstin ? (
+        <p className="mb-4 text-lg">GSTIN {stay.guestGstin}</p>
+      ) : null}
 
       <section className="mb-4 rounded-lg bg-white p-4 shadow">
         <h2 className="mb-3 text-xl font-semibold">Folio</h2>
