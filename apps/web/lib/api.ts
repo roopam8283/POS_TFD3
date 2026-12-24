@@ -226,6 +226,65 @@ export function isManagerRole(role: string): boolean {
   return role === "owner" || role === "manager";
 }
 
+export function isOwnerRole(role: string): boolean {
+  return role === "owner";
+}
+
+export type OwnerStaffMember = {
+  id: string;
+  name: string;
+  role: string;
+  isActive: boolean;
+  staffCode: string;
+};
+
+export function fetchOwnerStaff(): Promise<{ staff: OwnerStaffMember[] }> {
+  return apiRequest("/owner/staff");
+}
+
+export function createOwnerStaff(body: {
+  name: string;
+  role: string;
+  pin: string;
+  approverUserId: string;
+  managerPin: string;
+}): Promise<{ user: OwnerStaffMember }> {
+  return apiRequest("/owner/staff", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function resetOwnerStaffPin(
+  id: string,
+  body: { pin: string; approverUserId: string; managerPin: string },
+): Promise<{ ok: boolean }> {
+  return apiRequest(`/owner/staff/${id}/pin`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function deactivateOwnerStaff(
+  id: string,
+  body: { approverUserId: string; managerPin: string },
+): Promise<{ ok: boolean }> {
+  return apiRequest(`/owner/staff/${id}/deactivate`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function reactivateOwnerStaff(
+  id: string,
+  body: { approverUserId: string; managerPin: string },
+): Promise<{ ok: boolean }> {
+  return apiRequest(`/owner/staff/${id}/reactivate`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
 export function canTakeOrders(role: string): boolean {
   return (
     role === "owner" ||

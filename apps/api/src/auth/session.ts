@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { PrismaClient } from "@pos/db";
+import type { Prisma, PrismaClient } from "@pos/db";
 
 const TOKEN_BYTES = 32;
 
@@ -32,7 +32,7 @@ export function sessionExpiryDate(ttlHours: number, now: Date = new Date()): Dat
 
 /** End every session for a user after deactivate or PIN reset. */
 export async function revokeUserSessions(
-  prisma: PrismaClient,
+  prisma: PrismaClient | Prisma.TransactionClient,
   userId: string,
 ): Promise<void> {
   await prisma.session.deleteMany({ where: { userId } });

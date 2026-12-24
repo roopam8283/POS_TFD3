@@ -75,6 +75,8 @@ Login with `POST /auth/login` and JSON `{ "userId": "<staff id>", "pin": "1003" 
 
 Logged-in reads: `GET /menu?zoneId=<zone id>`, `GET /zones`, `GET /tables`. Manager writes: `GET /manager/menu`, `POST/PATCH /manager/items`, `POST /manager/items/:id/deactivate`.
 
+Owner staff: `GET /owner/staff`, `POST /owner/staff`, `POST /owner/staff/:id/pin`, `POST /owner/staff/:id/deactivate`, `POST /owner/staff/:id/reactivate`. These writes need the owner's own PIN as `{ "approverUserId": "<owner id>", "managerPin": "1001" }`. New PINs are 4 to 6 digits and cannot be repeated or sequential.
+
 Orders: `POST /orders`, `GET /orders/:id`, `POST /orders/:id/items`, `POST /orders/:id/send`, `POST /orders/:id/serve`, `POST /orders/:id/cancel`, plus transfer, merge, and split.
 
 Billing: `POST /orders/:id/bill`, `POST /orders/:id/discount`, `POST /bills/:id/payments`, `POST /bills/:id/close`, `POST /bills/:id/refunds`. Print bill only queues a `print_jobs` row.
@@ -89,7 +91,7 @@ npm run dev:web
 
 Login page: [http://localhost:3000](http://localhost:3000)
 
-Tap a staff name and enter the PIN from the seed output. Managers and owners open menu management. Waiters and cashiers open the table map. Stall orders use [http://localhost:3000/stall](http://localhost:3000/stall). Generate a bill from the order screen. Cashiers take payment on the bill screen after opening a shift at [http://localhost:3000/shift](http://localhost:3000/shift). Managers close the day at [http://localhost:3000/manager/day-end](http://localhost:3000/manager/day-end) and view the audit log at [http://localhost:3000/manager/audit](http://localhost:3000/manager/audit). The web app proxies `/api/*` to the local API on port 3001.
+Tap a staff name and enter the PIN from the seed output. Managers and owners open menu management. Owners manage staff and PINs at [http://localhost:3000/manager/staff](http://localhost:3000/manager/staff). Waiters and cashiers open the table map. Stall orders use [http://localhost:3000/stall](http://localhost:3000/stall). Generate a bill from the order screen. Cashiers take payment on the bill screen after opening a shift at [http://localhost:3000/shift](http://localhost:3000/shift). Managers close the day at [http://localhost:3000/manager/day-end](http://localhost:3000/manager/day-end) and view the audit log at [http://localhost:3000/manager/audit](http://localhost:3000/manager/audit). The web app proxies `/api/*` to the local API on port 3001.
 
 For LAN devices in development, `allowedDevOrigins` already allows `192.168.*.*`. Restart `npm run dev:web` after pulling that change, then open `http://<this-mac-lan-ip>:3000`.
 
@@ -162,4 +164,4 @@ Then queue a bill print from the bill screen, or send a KOT, and watch the worke
 npm test
 ```
 
-Tests use `TEST_DATABASE_URL`, apply migrations on a clean database, run the seed twice, call `GET /health`, and cover PIN login, menu rules, orders, billing, manager approvals, shifts, day-end close, KOT rendering, print retries, reprints, the cash drawer, encrypted backup restore, interrupted billing transactions, and exports.
+Tests use `TEST_DATABASE_URL`, apply migrations on a clean database, run the seed twice, call `GET /health`, and cover PIN login, owner staff and PIN resets, menu rules, orders, billing, manager approvals, shifts, day-end close, KOT rendering, print retries, reprints, the cash drawer, encrypted backup restore, interrupted billing transactions, and exports.

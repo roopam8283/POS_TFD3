@@ -31,6 +31,10 @@ const APPROVAL_ROUTES = new Set([
   "POST /bills/:id/reprint",
   "POST /cash-drawer/open",
   "POST /print-jobs/drawer",
+  "POST /owner/staff",
+  "POST /owner/staff/:id/pin",
+  "POST /owner/staff/:id/deactivate",
+  "POST /owner/staff/:id/reactivate",
 ]);
 
 function bodyField(request: FastifyRequest, field: string): string {

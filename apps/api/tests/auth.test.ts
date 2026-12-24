@@ -273,6 +273,20 @@ describe("PIN login", () => {
     expect(stillActive.isActive).toBe(true);
   });
 
+  it("rejects a trivial PIN on manager reset", async () => {
+    const managerLogin = await login("manager", "1002");
+    const managerToken = (managerLogin.json() as { token: string }).token;
+    const kitchen = await staffByRole("kitchen");
+
+    const reset = await app.inject({
+      method: "POST",
+      url: `/users/${kitchen.id}/pin`,
+      headers: { authorization: `Bearer ${managerToken}` },
+      payload: { pin: "1234" },
+    });
+    expect(reset.statusCode).toBe(400);
+  });
+
   it("rejects a PIN shorter than 4 digits", async () => {
     const cashier = await staffByRole("cashier");
     const response = await app.inject({

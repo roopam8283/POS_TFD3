@@ -11,6 +11,7 @@ import {
   fetchFailedPrintCount,
   fetchZones,
   isManagerRole,
+  isOwnerRole,
   logout,
   updateMenuItem,
   type ManagerMenuCategory,
@@ -55,6 +56,7 @@ export default function ManagerMenuPage() {
   const [error, setError] = useState("");
   const [failedPrints, setFailedPrints] = useState(0);
   const [backupAlert, setBackupAlert] = useState("");
+  const [isOwner, setIsOwner] = useState(false);
 
   async function loadMenu(): Promise<void> {
     const menu = await fetchManagerMenu();
@@ -77,6 +79,7 @@ export default function ManagerMenuPage() {
           router.replace("/menu");
           return;
         }
+        setIsOwner(isOwnerRole(me.user.role));
         const zoneList = await fetchZones();
         setZones(zoneList.zones);
         await loadMenu();
@@ -205,7 +208,7 @@ export default function ManagerMenuPage() {
         <div>
           <h1 className="text-3xl font-semibold">Menu management</h1>
         </div>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           <button
             type="button"
             className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
@@ -213,6 +216,15 @@ export default function ManagerMenuPage() {
           >
             Tables
           </button>
+          {isOwner ? (
+            <button
+              type="button"
+              className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
+              onClick={() => router.push("/manager/staff")}
+            >
+              Staff and PINs
+            </button>
+          ) : null}
           <button
             type="button"
             className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
