@@ -122,6 +122,38 @@ export function fetchManagerMenu(): Promise<{
   return apiRequest("/manager/menu");
 }
 
+export function createMenuCategory(body: {
+  name: string;
+  sortOrder: number;
+}): Promise<{ category: ManagerMenuCategory }> {
+  return apiRequest("/manager/categories", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function updateMenuCategory(
+  id: string,
+  body: { name?: string; sortOrder?: number },
+): Promise<{ category: ManagerMenuCategory }> {
+  return apiRequest(`/manager/categories/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export function deactivateMenuCategory(
+  id: string,
+): Promise<{ category: ManagerMenuCategory }> {
+  return apiRequest(`/manager/categories/${id}/deactivate`, { method: "POST" });
+}
+
+export function reactivateMenuCategory(
+  id: string,
+): Promise<{ category: ManagerMenuCategory }> {
+  return apiRequest(`/manager/categories/${id}/reactivate`, { method: "POST" });
+}
+
 export function createMenuItem(body: {
   name: string;
   categoryId: string;

@@ -197,12 +197,29 @@ export async function registerMenuRoutes(
       }
 
       try {
-        const category = await deps.prisma.menuCategory.create({
-          data: {
-            outletId: user.outletId,
-            name: body.data.name,
-            sortOrder: body.data.sortOrder ?? 0,
-          },
+        const category = await deps.prisma.$transaction(async (tx) => {
+          const created = await tx.menuCategory.create({
+            data: {
+              outletId: user.outletId,
+              name: body.data.name,
+              sortOrder: body.data.sortOrder ?? 0,
+            },
+          });
+          await tx.auditLog.create({
+            data: {
+              outletId: user.outletId,
+              actorUserId: user.id,
+              action: "menu_category_created",
+              entityType: "menu_category",
+              entityId: created.id,
+              detail: {
+                name: created.name,
+                sortOrder: created.sortOrder,
+                isActive: created.isActive,
+              },
+            },
+          });
+          return created;
         });
         return reply.code(201).send({ category });
       } catch {
@@ -232,11 +249,51 @@ export async function registerMenuRoutes(
         return reply.code(404).send({ error: "Category not found" });
       }
 
-      const category = await deps.prisma.menuCategory.update({
-        where: { id: existing.id },
-        data: body.data,
-      });
-      return { category };
+      try {
+        const category = await deps.prisma.$transaction(async (tx) => {
+          const updated = await tx.menuCategory.update({
+            where: { id: existing.id },
+            data: body.data,
+          });
+          if (body.data.name !== undefined && body.data.name !== existing.name) {
+            await tx.auditLog.create({
+              data: {
+                outletId: user.outletId,
+                actorUserId: user.id,
+                action: "menu_category_renamed",
+                entityType: "menu_category",
+                entityId: existing.id,
+                detail: {
+                  oldValue: existing.name,
+                  newValue: updated.name,
+                },
+              },
+            });
+          }
+          if (
+            body.data.sortOrder !== undefined &&
+            body.data.sortOrder !== existing.sortOrder
+          ) {
+            await tx.auditLog.create({
+              data: {
+                outletId: user.outletId,
+                actorUserId: user.id,
+                action: "menu_category_reordered",
+                entityType: "menu_category",
+                entityId: existing.id,
+                detail: {
+                  oldValue: existing.sortOrder,
+                  newValue: updated.sortOrder,
+                },
+              },
+            });
+          }
+          return updated;
+        });
+        return { category };
+      } catch {
+        return reply.code(409).send({ error: "Category already exists" });
+      }
     },
   );
 
@@ -260,9 +317,69 @@ export async function registerMenuRoutes(
         return reply.code(404).send({ error: "Category not found" });
       }
 
-      const category = await deps.prisma.menuCategory.update({
-        where: { id: existing.id },
-        data: { isActive: false },
+      const category = await deps.prisma.$transaction(async (tx) => {
+        const updated = await tx.menuCategory.update({
+          where: { id: existing.id },
+          data: { isActive: false },
+        });
+        await tx.auditLog.create({
+          data: {
+            outletId: user.outletId,
+            actorUserId: user.id,
+            action: "menu_category_deactivated",
+            entityType: "menu_category",
+            entityId: existing.id,
+            detail: {
+              oldValue: existing.isActive,
+              newValue: false,
+            },
+          },
+        });
+        return updated;
+      });
+      return { category };
+    },
+  );
+
+  app.post(
+    "/manager/categories/:id/reactivate",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const user = await forbidUnlessManager(request.authUser, reply);
+      if (!user) {
+        return;
+      }
+      const params = idParamsSchema.safeParse(request.params);
+      if (!params.success) {
+        return reply.code(400).send({ error: "Invalid category id" });
+      }
+
+      const existing = await deps.prisma.menuCategory.findFirst({
+        where: { id: params.data.id, outletId: user.outletId },
+      });
+      if (!existing) {
+        return reply.code(404).send({ error: "Category not found" });
+      }
+
+      const category = await deps.prisma.$transaction(async (tx) => {
+        const updated = await tx.menuCategory.update({
+          where: { id: existing.id },
+          data: { isActive: true },
+        });
+        await tx.auditLog.create({
+          data: {
+            outletId: user.outletId,
+            actorUserId: user.id,
+            action: "menu_category_reactivated",
+            entityType: "menu_category",
+            entityId: existing.id,
+            detail: {
+              oldValue: existing.isActive,
+              newValue: true,
+            },
+          },
+        });
+        return updated;
       });
       return { category };
     },
@@ -291,6 +408,9 @@ export async function registerMenuRoutes(
       });
       if (!category) {
         return reply.code(404).send({ error: "Category not found" });
+      }
+      if (!category.isActive) {
+        return reply.code(409).send({ error: "Category is inactive" });
       }
 
       try {
@@ -358,6 +478,9 @@ export async function registerMenuRoutes(
         if (!category) {
           return reply.code(404).send({ error: "Category not found" });
         }
+        if (!category.isActive) {
+          return reply.code(409).send({ error: "Category is inactive" });
+        }
       }
 
       const item = await deps.prisma.$transaction(async (tx) => {
@@ -408,6 +531,25 @@ export async function registerMenuRoutes(
                 field: "taxRateBps",
                 oldValue: existing.taxRateBps,
                 newValue: body.data.taxRateBps,
+              },
+            },
+          });
+        }
+
+        if (
+          body.data.categoryId !== undefined &&
+          body.data.categoryId !== existing.categoryId
+        ) {
+          await tx.auditLog.create({
+            data: {
+              outletId: user.outletId,
+              actorUserId: user.id,
+              action: "menu_item_category_changed",
+              entityType: "menu_item",
+              entityId: existing.id,
+              detail: {
+                oldValue: existing.categoryId,
+                newValue: body.data.categoryId,
               },
             },
           });

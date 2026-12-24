@@ -228,4 +228,212 @@ describe("menu management", () => {
       newValue: 2500,
     });
   });
+
+  it("lets owners and managers manage categories and writes audit rows", async () => {
+    const managerToken = await login("manager", "1002");
+    const ownerToken = await login("owner", "1001");
+
+    const created = await app.inject({
+      method: "POST",
+      url: "/manager/categories",
+      headers: { authorization: `Bearer ${managerToken}` },
+      payload: { name: "Desserts", sortOrder: 9 },
+    });
+    expect(created.statusCode).toBe(201);
+    const category = (created.json() as { category: { id: string; name: string } })
+      .category;
+
+    const duplicate = await app.inject({
+      method: "POST",
+      url: "/manager/categories",
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: { name: "Desserts", sortOrder: 10 },
+    });
+    expect(duplicate.statusCode).toBe(409);
+
+    const renamed = await app.inject({
+      method: "PATCH",
+      url: `/manager/categories/${category.id}`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: { name: "Sweets" },
+    });
+    expect(renamed.statusCode).toBe(200);
+
+    const renameDuplicate = await app.inject({
+      method: "PATCH",
+      url: `/manager/categories/${category.id}`,
+      headers: { authorization: `Bearer ${managerToken}` },
+      payload: { name: "Main course" },
+    });
+    expect(renameDuplicate.statusCode).toBe(409);
+
+    const reordered = await app.inject({
+      method: "PATCH",
+      url: `/manager/categories/${category.id}`,
+      headers: { authorization: `Bearer ${managerToken}` },
+      payload: { sortOrder: 5 },
+    });
+    expect(reordered.statusCode).toBe(200);
+
+    const createdAudit = await prisma.auditLog.findFirst({
+      where: { action: "menu_category_created", entityId: category.id },
+    });
+    const renamedAudit = await prisma.auditLog.findFirst({
+      where: { action: "menu_category_renamed", entityId: category.id },
+    });
+    const reorderedAudit = await prisma.auditLog.findFirst({
+      where: { action: "menu_category_reordered", entityId: category.id },
+    });
+    expect(createdAudit).not.toBeNull();
+    expect(renamedAudit?.detail).toEqual({
+      oldValue: "Desserts",
+      newValue: "Sweets",
+    });
+    expect(reorderedAudit?.detail).toEqual({ oldValue: 9, newValue: 5 });
+  });
+
+  it("blocks a waiter from changing categories", async () => {
+    const token = await login("waiter", "1004");
+    const response = await app.inject({
+      method: "POST",
+      url: "/manager/categories",
+      headers: { authorization: `Bearer ${token}` },
+      payload: { name: "Waiter Category", sortOrder: 20 },
+    });
+    expect(response.statusCode).toBe(403);
+  });
+
+  it("hides a deactivated category from new orders and can reactivate it", async () => {
+    const token = await login("manager", "1002");
+    const category = await prisma.menuCategory.findFirstOrThrow({
+      where: { name: "Breads" },
+    });
+    const item = await prisma.menuItem.findFirstOrThrow({
+      where: { name: "Tandoori Roti" },
+    });
+    const zone = await prisma.zone.findFirstOrThrow({
+      where: { code: "ground_dining" },
+    });
+    const table = await prisma.table.findFirstOrThrow({
+      where: { name: "T2" },
+    });
+
+    const deactivated = await app.inject({
+      method: "POST",
+      url: `/manager/categories/${category.id}/deactivate`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(deactivated.statusCode).toBe(200);
+
+    const waiterToken = await login("waiter", "1004");
+    const menu = await app.inject({
+      method: "GET",
+      url: `/menu?zoneId=${zone.id}`,
+      headers: { authorization: `Bearer ${waiterToken}` },
+    });
+    const names = (
+      menu.json() as {
+        categories: Array<{ name: string; items: Array<{ name: string }> }>;
+      }
+    ).categories;
+    expect(names.some((row) => row.name === "Breads")).toBe(false);
+    expect(
+      names.flatMap((row) => row.items.map((entry) => entry.name)),
+    ).not.toContain("Tandoori Roti");
+
+    const storedCategory = await prisma.menuCategory.findUniqueOrThrow({
+      where: { id: category.id },
+    });
+    const storedItem = await prisma.menuItem.findUniqueOrThrow({
+      where: { id: item.id },
+    });
+    expect(storedCategory.isActive).toBe(false);
+    expect(storedItem.categoryId).toBe(category.id);
+
+    const order = await app.inject({
+      method: "POST",
+      url: "/orders",
+      headers: { authorization: `Bearer ${waiterToken}` },
+      payload: { zoneId: zone.id, tableId: table.id },
+    });
+    expect(order.statusCode).toBe(201);
+    const orderId = (order.json() as { order: { id: string } }).order.id;
+    const blocked = await app.inject({
+      method: "POST",
+      url: `/orders/${orderId}/items`,
+      headers: { authorization: `Bearer ${waiterToken}` },
+      payload: { menuItemId: item.id, quantity: 1 },
+    });
+    expect(blocked.statusCode).toBe(409);
+
+    const deactivateAudit = await prisma.auditLog.findFirst({
+      where: { action: "menu_category_deactivated", entityId: category.id },
+    });
+    expect(deactivateAudit).not.toBeNull();
+
+    const reactivated = await app.inject({
+      method: "POST",
+      url: `/manager/categories/${category.id}/reactivate`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(reactivated.statusCode).toBe(200);
+
+    const menuAfter = await app.inject({
+      method: "GET",
+      url: `/menu?zoneId=${zone.id}`,
+      headers: { authorization: `Bearer ${waiterToken}` },
+    });
+    const namesAfter = (
+      menuAfter.json() as {
+        categories: Array<{ name: string; items: Array<{ name: string }> }>;
+      }
+    ).categories;
+    expect(namesAfter.some((row) => row.name === "Breads")).toBe(true);
+
+    const reactivateAudit = await prisma.auditLog.findFirst({
+      where: { action: "menu_category_reactivated", entityId: category.id },
+    });
+    expect(reactivateAudit).not.toBeNull();
+  });
+
+  it("moves an item between categories and audits the change", async () => {
+    const token = await login("owner", "1001");
+    const item = await prisma.menuItem.findFirstOrThrow({
+      where: { name: "Samosa" },
+    });
+    const breads = await prisma.menuCategory.findFirstOrThrow({
+      where: { name: "Breads" },
+    });
+    const stall = await prisma.menuCategory.findFirstOrThrow({
+      where: { name: "Stall" },
+    });
+
+    const moved = await app.inject({
+      method: "PATCH",
+      url: `/manager/items/${item.id}`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: { categoryId: breads.id },
+    });
+    expect(moved.statusCode).toBe(200);
+    const stored = await prisma.menuItem.findUniqueOrThrow({
+      where: { id: item.id },
+    });
+    expect(stored.categoryId).toBe(breads.id);
+
+    const audit = await prisma.auditLog.findFirst({
+      where: { action: "menu_item_category_changed", entityId: item.id },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(audit?.detail).toEqual({
+      oldValue: stall.id,
+      newValue: breads.id,
+    });
+
+    await app.inject({
+      method: "PATCH",
+      url: `/manager/items/${item.id}`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: { categoryId: stall.id },
+    });
+  });
 });
