@@ -190,14 +190,14 @@ export default function ManagerRoomsPage() {
 
   if (!ready) {
     return (
-      <main className="min-h-screen bg-stone-100 p-6">
+      <main className="min-h-screen bg-canvas p-6">
         <p className="text-lg">Loading…</p>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-stone-100 p-6">
+    <main className="min-h-screen bg-canvas p-6">
       <div className="mb-6 flex items-center justify-between gap-4">
         <h1 className="text-3xl font-semibold">Rooms</h1>
         <div className="flex gap-3">
@@ -210,7 +210,7 @@ export default function ManagerRoomsPage() {
           </button>
           <button
             type="button"
-            className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+            className="min-h-14 rounded-lg bg-accent px-6 text-lg text-on-accent"
             onClick={() => {
               void handleLogout();
             }}
@@ -244,7 +244,7 @@ export default function ManagerRoomsPage() {
           />
           <button
             type="button"
-            className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+            className="min-h-14 rounded-lg bg-accent px-6 text-lg text-on-accent"
             onClick={() => {
               void handleCreateType();
             }}
@@ -360,7 +360,7 @@ export default function ManagerRoomsPage() {
         </div>
         <button
           type="button"
-          className="mt-4 min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+          className="mt-4 min-h-14 rounded-lg bg-accent px-6 text-lg text-on-accent"
           onClick={() => {
             void handleSaveRoom();
           }}

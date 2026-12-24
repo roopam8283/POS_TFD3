@@ -2,7 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Button } from "../components/Button";
+import { EmptyState } from "../components/EmptyState";
 import { PinDots, PinPad } from "../components/PinPad";
+import { PageSkeleton } from "../components/Skeleton";
 import { fetchMe, fetchStaff, login, type StaffMember } from "../lib/api";
 import { errorMessage, isUnauthorizedError } from "../lib/errors";
 import { homeForRole } from "../lib/guest-mode";
@@ -12,7 +15,7 @@ import {
   setSessionToken,
 } from "../lib/session";
 
-export default function HomePage() {
+export default function LoginPage() {
   const router = useRouter();
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [selected, setSelected] = useState<StaffMember | null>(null);
@@ -68,16 +71,12 @@ export default function HomePage() {
   }
 
   if (loading) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-stone-100 p-6">
-        <p className="text-xl">Loading…</p>
-      </main>
-    );
+    return <PageSkeleton />;
   }
 
   if (selected) {
     return (
-      <main className="flex min-h-screen flex-col items-center overflow-y-auto bg-stone-100 p-4 sm:p-6">
+      <main className="flex min-h-screen flex-col items-center overflow-y-auto bg-canvas p-4 sm:p-6">
         <button
           type="button"
           className="mb-4 min-h-12 self-start text-lg underline"
@@ -90,7 +89,7 @@ export default function HomePage() {
           Back
         </button>
         <h1 className="text-3xl font-semibold">{selected.name}</h1>
-        <p className="mt-2 text-lg text-stone-600">Enter PIN</p>
+        <p className="mt-2 text-lg text-muted">Enter PIN</p>
         <PinDots value={pin} />
         {error ? <p className="mb-4 text-lg text-red-700">{error}</p> : null}
         <PinPad
@@ -100,22 +99,21 @@ export default function HomePage() {
             setPin(next);
           }}
         />
-        <button
-          type="button"
-          className="mt-4 min-h-16 w-full max-w-sm rounded-lg bg-stone-900 text-xl text-white disabled:bg-stone-400"
+        <Button
+          className="mt-4 min-h-16 w-full max-w-sm text-xl"
           disabled={pin.length < 4 || busy}
           onClick={() => {
             void handleLogin();
           }}
         >
           {busy ? "Logging in…" : "Login"}
-        </button>
+        </Button>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-stone-100 p-6">
+    <main className="min-h-screen bg-canvas p-6">
       <h1 className="mb-6 text-center text-3xl font-semibold">
         Top Family Dhaba POS
       </h1>
@@ -124,16 +122,14 @@ export default function HomePage() {
         <p className="mb-4 text-center text-lg text-red-700">{error}</p>
       ) : null}
       {staff.length === 0 ? (
-        <p className="text-center text-lg text-stone-600">
-          No staff names are available.
-        </p>
+        <EmptyState message="No staff names are available." />
       ) : (
         <div className="mx-auto grid max-w-3xl grid-cols-2 gap-4 md:grid-cols-3">
           {staff.map((member) => (
             <button
               key={member.id}
               type="button"
-              className="min-h-24 rounded-lg bg-white p-4 text-left shadow"
+              className="min-h-24 rounded-card bg-surface p-4 text-left shadow-card"
               onClick={() => {
                 setSelected(member);
                 setPin("");
@@ -141,7 +137,7 @@ export default function HomePage() {
               }}
             >
               <span className="block text-xl font-medium">{member.name}</span>
-              <span className="text-sm uppercase tracking-wide text-stone-500">
+              <span className="text-base uppercase tracking-wide text-muted">
                 {member.role.replace("_", " ")}
               </span>
             </button>

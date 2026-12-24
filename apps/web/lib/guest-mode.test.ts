@@ -30,7 +30,9 @@ describe("guest mode lock", () => {
 
   it("sends each role to its home screen", () => {
     expect(homeForRole("waiter")).toBe("/tables");
-    expect(homeForRole("cashier")).toBe("/bookings");
+    expect(homeForRole("cashier")).toBe("/tables");
     expect(homeForRole("kitchen")).toBe("/menu");
+    expect(homeForRole("front_desk")).toBe("/home");
+    expect(homeForRole("manager")).toBe("/home");
   });
 });

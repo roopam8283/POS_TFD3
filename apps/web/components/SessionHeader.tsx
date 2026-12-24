@@ -11,6 +11,8 @@ import {
   type AuthUser,
 } from "../lib/api";
 import { isUnauthorizedError } from "../lib/errors";
+import { applyKitchenThemeIfNeeded } from "../lib/theme";
+import { HomeIcon } from "./icons";
 import {
   clearSessionToken,
   getSessionToken,
@@ -55,6 +57,7 @@ export function SessionHeader() {
         }
         setRenderedToken(token);
         setUser(me.user);
+        applyKitchenThemeIfNeeded(me.user.role);
 
         const failed = await fetchFailedPrintCount();
         if (!cancelled) {
@@ -112,12 +115,22 @@ export function SessionHeader() {
   }
 
   return (
-    <header className="no-print border-b border-stone-200 bg-white px-4 py-3 text-base text-stone-700 md:px-6 md:text-lg">
+    <header className="no-print border-b border-line bg-surface px-4 py-3 text-base text-muted md:px-6 md:text-lg">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="font-medium text-stone-900">{user.name}</span>
+        <span className="font-medium text-ink">{user.name}</span>
         <span>{user.role.replace("_", " ")}</span>
         {user.outletName ? <span>{user.outletName}</span> : null}
         {shiftLabel ? <span>{shiftLabel}</span> : null}
+        {pathname !== "/home" ? (
+          <button
+            type="button"
+            className="ml-auto inline-flex min-h-12 items-center gap-2 rounded-card bg-surface-2 px-3 text-ink"
+            onClick={() => router.push("/home")}
+          >
+            <HomeIcon />
+            Home
+          </button>
+        ) : null}
       </div>
       {failedPrints > 0 ? (
         <button

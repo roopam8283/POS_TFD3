@@ -76,7 +76,7 @@ export default function RoomPosterPage() {
 
   if (!ready) {
     return (
-      <main className="min-h-screen bg-stone-100 p-6">
+      <main className="min-h-screen bg-canvas p-6">
         <p className="text-lg">{error || "Loading…"}</p>
       </main>
     );
@@ -96,7 +96,7 @@ export default function RoomPosterPage() {
           </button>
           <button
             type="button"
-            className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+            className="min-h-14 rounded-lg bg-accent px-6 text-lg text-on-accent"
             onClick={() => window.print()}
           >
             Print poster
@@ -123,7 +123,7 @@ export default function RoomPosterPage() {
                 {cover ? (
                   <PosterPhoto photoId={cover.id} caption={cover.caption} />
                 ) : (
-                  <div className="flex h-48 items-center justify-center rounded bg-stone-100">
+                  <div className="flex h-48 items-center justify-center rounded bg-canvas">
                     Photos coming soon
                   </div>
                 )}

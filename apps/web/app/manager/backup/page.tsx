@@ -40,7 +40,7 @@ export default function BackupPage() {
   }, [router]);
 
   return (
-    <main className="min-h-screen bg-stone-100 p-6">
+    <main className="min-h-screen bg-canvas p-6">
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-3xl font-semibold">Backups</h1>
         <button

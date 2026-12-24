@@ -43,7 +43,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((toast) => (
           <p
             key={toast.id}
-            className={`pointer-events-auto w-full max-w-md rounded-lg px-4 py-3 text-lg text-white shadow ${
+            className={`pointer-events-auto w-full max-w-md rounded-card px-4 py-3 text-lg text-white shadow-card ${
               toast.kind === "error" ? "bg-red-700" : "bg-emerald-800"
             }`}
             role="status"

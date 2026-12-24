@@ -59,17 +59,11 @@ export function writeGuestModeActive(active: boolean): void {
 }
 
 export function homeForRole(role: string): string {
-  if (role === "owner" || role === "manager") {
-    return "/manager/menu";
+  if (role === "owner" || role === "manager" || role === "front_desk") {
+    return "/home";
   }
-  if (role === "waiter") {
+  if (role === "waiter" || role === "cashier") {
     return "/tables";
-  }
-  if (role === "front_desk") {
-    return "/rooms";
-  }
-  if (role === "cashier") {
-    return "/bookings";
   }
   if (role === "kitchen") {
     return "/menu";

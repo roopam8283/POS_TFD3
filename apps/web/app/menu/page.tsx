@@ -13,6 +13,7 @@ import {
 import { handleBootFailure } from "../../lib/boot";
 import { errorMessage } from "../../lib/errors";
 import { formatRupees } from "../../lib/money";
+import { applyKitchenThemeIfNeeded } from "../../lib/theme";
 import { clearSessionToken, getSessionToken } from "../../lib/session";
 
 export default function MenuPage() {
@@ -30,7 +31,8 @@ export default function MenuPage() {
         return;
       }
       try {
-        await fetchMe();
+        const me = await fetchMe();
+        applyKitchenThemeIfNeeded(me.user.role);
         const zoneList = await fetchZones();
         setZones(zoneList.zones);
         const firstZone = zoneList.zones[0];
@@ -76,19 +78,19 @@ export default function MenuPage() {
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-stone-100 p-6">
+      <main className="min-h-screen bg-canvas p-6">
         <p className="text-lg">Loading…</p>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-stone-100 p-4 sm:p-6">
+    <main className="min-h-screen bg-canvas p-4 sm:p-6">
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-3xl font-semibold">Menu</h1>
         <button
           type="button"
-          className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+          className="min-h-14 rounded-lg bg-accent px-6 text-lg text-on-accent"
           onClick={() => {
             void handleLogout();
           }}
@@ -104,7 +106,7 @@ export default function MenuPage() {
             type="button"
             className={`min-h-14 rounded-lg px-5 text-lg ${
               zone.id === zoneId
-                ? "bg-stone-900 text-white"
+                ? "bg-accent text-on-accent"
                 : "bg-white text-stone-900 shadow"
             }`}
             onClick={() => setZoneId(zone.id)}

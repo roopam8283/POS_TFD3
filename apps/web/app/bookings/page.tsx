@@ -159,14 +159,14 @@ export default function BookingsPage() {
 
   if (!ready) {
     return (
-      <main className="min-h-screen bg-stone-100 p-6">
+      <main className="min-h-screen bg-canvas p-6">
         <p className="text-lg">Loading…</p>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-stone-100 p-6">
+    <main className="min-h-screen bg-canvas p-6">
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-3xl font-semibold">Banquet bookings</h1>
         <div className="flex flex-wrap gap-3">
@@ -181,7 +181,7 @@ export default function BookingsPage() {
           ) : null}
           <button
             type="button"
-            className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+            className="min-h-14 rounded-lg bg-accent px-6 text-lg text-on-accent"
             onClick={() => {
               void handleLogout();
             }}
@@ -198,7 +198,7 @@ export default function BookingsPage() {
             key={item}
             type="button"
             className={`min-h-12 rounded-lg px-4 text-lg ${
-              view === item ? "bg-stone-900 text-white" : "bg-white shadow"
+              view === item ? "bg-accent text-on-accent" : "bg-white shadow"
             }`}
             onClick={() => setView(item)}
           >
@@ -240,7 +240,7 @@ export default function BookingsPage() {
           <label className="text-lg">Package rupees<input className="mt-1 min-h-14 w-full rounded-lg border px-4" value={packageRupees} onChange={(e) => setPackageRupees(e.target.value)} /></label>
           <label className="text-lg">Notes<input className="mt-1 min-h-14 w-full rounded-lg border px-4" value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
         </div>
-        <button type="button" className="mt-4 min-h-14 rounded-lg bg-stone-900 px-6 text-white" onClick={() => { void handleCreate(); }}>
+        <button type="button" className="mt-4 min-h-14 rounded-lg bg-accent px-6 text-on-accent" onClick={() => { void handleCreate(); }}>
           Save enquiry
         </button>
       </section>

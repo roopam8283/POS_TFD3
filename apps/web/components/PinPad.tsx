@@ -27,7 +27,7 @@ export function PinPad({ value, onChange, maxLength = 12 }: PinPadProps) {
         <button
           key={key}
           type="button"
-          className="min-h-16 rounded-lg bg-stone-100 text-2xl"
+          className="min-h-16 rounded-card bg-surface-2 text-2xl text-ink"
           onClick={() => pressKey(key)}
         >
           {key}

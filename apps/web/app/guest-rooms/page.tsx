@@ -286,7 +286,10 @@ export default function GuestRoomsPage() {
               </div>
             )}
             {photos.length > 1 ? (
-              <div className="flex justify-between gap-3 p-3">
+              <div className="flex items-center justify-between gap-3 p-3">
+                <p className="min-w-16 text-center text-lg">
+                  {photoIndex + 1} / {photos.length}
+                </p>
                 <button
                   type="button"
                   className="min-h-14 flex-1 rounded-lg bg-stone-800 text-xl"
@@ -319,7 +322,7 @@ export default function GuestRoomsPage() {
               <p className="mt-3 text-xl text-stone-200">{current.description}</p>
             ) : null}
             {current.price ? (
-              <p className="mt-4 text-3xl">
+              <p className="mt-4 text-5xl font-semibold">
                 {formatGuestPrice(
                   current.price.minPaise,
                   current.price.maxPaise,
@@ -335,7 +338,7 @@ export default function GuestRoomsPage() {
               {labels.maxGuests}: {current.maxGuests}
             </p>
             {current.availability ? (
-              <div className="mt-3 flex flex-wrap items-center gap-3 text-2xl">
+              <div className="mt-3 flex flex-wrap items-center gap-3 text-3xl">
                 <StatusBadge
                   status={current.availability.badge}
                   label={badgeLabel}
@@ -395,7 +398,7 @@ export default function GuestRoomsPage() {
             {idleLocked ? null : (
               <button
                 type="button"
-                className="mt-3 min-h-14 w-full rounded-lg bg-stone-100 text-lg"
+                className="mt-3 min-h-14 w-full rounded-lg bg-canvas text-lg"
                 onClick={() => {
                   setPinOpen(false);
                   setPin("");

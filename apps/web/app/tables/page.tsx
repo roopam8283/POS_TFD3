@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { EmptyState } from "../../components/EmptyState";
+import { PageSkeleton } from "../../components/Skeleton";
 import { StatusBadge } from "../../components/StatusBadge";
 import {
   canShowRooms,
@@ -118,15 +120,11 @@ export default function TablesPage() {
   const selectedZone = zones.find((zone) => zone.id === zoneId);
 
   if (loading) {
-    return (
-      <main className="min-h-screen bg-stone-100 p-6">
-        <p className="text-lg">Loading…</p>
-      </main>
-    );
+    return <PageSkeleton />;
   }
 
   return (
-    <main className="min-h-screen bg-stone-100 p-4 sm:p-6">
+    <main className="min-h-screen bg-canvas p-4 sm:p-6">
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-3xl font-semibold">Tables</h1>
         <div className="flex flex-wrap gap-3">
@@ -164,9 +162,18 @@ export default function TablesPage() {
               Shift
             </button>
           ) : null}
+          {user && (user.role === "cashier" || user.role === "front_desk" || isManagerRole(user.role)) ? (
+            <button
+              type="button"
+              className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
+              onClick={() => router.push("/bookings")}
+            >
+              Bookings
+            </button>
+          ) : null}
           <button
             type="button"
-            className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+            className="min-h-14 rounded-lg bg-accent px-6 text-lg text-on-accent"
             onClick={() => {
               void handleLogout();
             }}
@@ -183,7 +190,7 @@ export default function TablesPage() {
             type="button"
             className={`min-h-14 rounded-lg px-5 text-lg ${
               zone.id === zoneId
-                ? "bg-stone-900 text-white"
+                ? "bg-accent text-on-accent"
                 : "bg-white text-stone-900 shadow"
             }`}
             onClick={() => {
@@ -211,7 +218,7 @@ export default function TablesPage() {
 
       {selectedZone?.code === "rooms" ? (
         rooms.length === 0 ? (
-          <p className="text-lg text-stone-600">No occupied rooms.</p>
+          <EmptyState message="No occupied rooms." />
         ) : (
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             {rooms.map((room) => (
@@ -247,7 +254,7 @@ export default function TablesPage() {
           </div>
         )
       ) : tables.length === 0 ? (
-        <p className="text-lg text-stone-600">No tables in this zone.</p>
+        <EmptyState message="No tables in this zone." />
       ) : (
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
           {tables.map((table) => (

@@ -340,14 +340,14 @@ export default function ManagerMenuPage() {
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-stone-100 p-6">
+      <main className="min-h-screen bg-canvas p-6">
         <p className="text-lg">Loading…</p>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-stone-100 p-4 sm:p-6">
+    <main className="min-h-screen bg-canvas p-4 sm:p-6">
       <div className="mb-6 flex flex-col gap-4">
         <div>
           <h1 className="text-3xl font-semibold">Menu management</h1>
@@ -387,6 +387,13 @@ export default function ManagerMenuPage() {
             onClick={() => router.push("/manager/room-poster")}
           >
             Room poster
+          </button>
+          <button
+            type="button"
+            className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
+            onClick={() => router.push("/manager/appearance")}
+          >
+            Appearance
           </button>
           <button
             type="button"
@@ -480,7 +487,7 @@ export default function ManagerMenuPage() {
           </button>
           <button
             type="button"
-            className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+            className="min-h-14 rounded-lg bg-accent px-6 text-lg text-on-accent"
             onClick={() => {
               void handleLogout();
             }}
@@ -533,7 +540,7 @@ export default function ManagerMenuPage() {
           />
           <button
             type="button"
-            className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+            className="min-h-14 rounded-lg bg-accent px-6 text-lg text-on-accent"
             onClick={() => {
               void handleCreateCategory();
             }}
@@ -719,7 +726,7 @@ export default function ManagerMenuPage() {
               type="button"
               className={`min-h-14 rounded-lg px-5 text-lg ${
                 form.zoneIds.includes(zone.id)
-                  ? "bg-stone-900 text-white"
+                  ? "bg-accent text-on-accent"
                   : "bg-stone-200"
               }`}
               onClick={() => toggleZone(zone.id)}
@@ -742,7 +749,7 @@ export default function ManagerMenuPage() {
         <div className="mt-4 flex gap-3">
           <button
             type="button"
-            className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+            className="min-h-14 rounded-lg bg-accent px-6 text-lg text-on-accent"
             onClick={() => {
               void handleSave();
             }}

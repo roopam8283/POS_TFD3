@@ -136,14 +136,14 @@ export default function StaffPinsPage() {
 
   if (!ready) {
     return (
-      <main className="min-h-screen bg-stone-100 p-6">
+      <main className="min-h-screen bg-canvas p-6">
         <p className="text-lg">Loading…</p>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-stone-100 p-6">
+    <main className="min-h-screen bg-canvas p-6">
       <div className="mb-6 flex items-center justify-between gap-4">
         <h1 className="text-3xl font-semibold">Staff and PINs</h1>
         <div className="flex gap-3">
@@ -156,7 +156,7 @@ export default function StaffPinsPage() {
           </button>
           <button
             type="button"
-            className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+            className="min-h-14 rounded-lg bg-accent px-6 text-lg text-on-accent"
             onClick={() => {
               void handleLogout();
             }}
@@ -201,7 +201,7 @@ export default function StaffPinsPage() {
         </div>
         <button
           type="button"
-          className="mt-4 min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+          className="mt-4 min-h-14 rounded-lg bg-accent px-6 text-lg text-on-accent"
           onClick={() => startAction({ type: "create" })}
         >
           Add staff
@@ -288,7 +288,7 @@ export default function StaffPinsPage() {
               </button>
               <button
                 type="button"
-                className="min-h-12 flex-1 rounded-lg bg-stone-900 text-lg text-white"
+                className="min-h-12 flex-1 rounded-lg bg-accent text-lg text-on-accent"
                 onClick={() => {
                   void confirmAction();
                 }}

@@ -118,7 +118,7 @@ export default function OrderPage() {
 
   if (!order) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-stone-100">
+      <main className="flex min-h-screen items-center justify-center bg-canvas">
         <p className="text-xl">{error || "Loading…"}</p>
       </main>
     );
@@ -134,7 +134,7 @@ export default function OrderPage() {
   );
 
   return (
-    <main className="min-h-screen bg-stone-100 p-4 pb-36">
+    <main className="min-h-screen bg-canvas p-4 pb-36">
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
           <h1 className="text-3xl font-semibold">Order {order.orderNumber}</h1>
@@ -197,7 +197,7 @@ export default function OrderPage() {
             type="button"
             className={`min-h-12 shrink-0 rounded-lg px-4 text-lg ${
               category.id === categoryId && !search
-                ? "bg-stone-900 text-white"
+                ? "bg-accent text-on-accent"
                 : "bg-white shadow"
             }`}
             onClick={() => {
@@ -273,7 +273,7 @@ export default function OrderPage() {
           ) : (
             <div className="space-y-3">
               {order.items.map((item) => (
-                <div key={item.id} className="rounded-lg bg-stone-100 p-3">
+                <div key={item.id} className="rounded-lg bg-canvas p-3">
                   <div className="flex items-center justify-between gap-2">
                     <label className="flex min-h-12 items-center gap-3 text-lg">
                       <input
@@ -457,7 +457,7 @@ export default function OrderPage() {
           <div className="flex flex-1 gap-2">
             <button
               type="button"
-              className="min-h-14 flex-1 rounded-lg bg-stone-900 text-lg text-white disabled:bg-stone-400"
+              className="min-h-14 flex-1 rounded-lg bg-accent text-lg text-on-accent disabled:bg-stone-400"
               disabled={busy}
               onClick={() => {
                 void run(async () => {

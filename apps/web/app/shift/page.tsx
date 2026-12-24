@@ -55,14 +55,14 @@ export default function ShiftPage() {
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-stone-100 p-6">
+      <main className="min-h-screen bg-canvas p-6">
         <p className="text-lg">Loading…</p>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-stone-100 p-4 sm:p-6">
+    <main className="min-h-screen bg-canvas p-4 sm:p-6">
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-3xl font-semibold">Cashier shift</h1>
         <button
@@ -87,7 +87,7 @@ export default function ShiftPage() {
           </label>
           <button
             type="button"
-            className="min-h-14 w-full rounded-lg bg-stone-900 text-lg text-white disabled:bg-stone-400"
+            className="min-h-14 w-full rounded-lg bg-accent text-lg text-on-accent disabled:bg-stone-400"
             disabled={busy}
             onClick={() => {
               void (async () => {
@@ -131,7 +131,7 @@ export default function ShiftPage() {
           </label>
           <button
             type="button"
-            className="min-h-14 w-full rounded-lg bg-stone-900 text-lg text-white disabled:bg-stone-400"
+            className="min-h-14 w-full rounded-lg bg-accent text-lg text-on-accent disabled:bg-stone-400"
             disabled={busy}
             onClick={() => {
               void (async () => {

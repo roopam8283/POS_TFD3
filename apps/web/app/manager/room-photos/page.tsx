@@ -197,14 +197,14 @@ export default function RoomPhotosPage() {
 
   if (!ready) {
     return (
-      <main className="min-h-screen bg-stone-100 p-6">
+      <main className="min-h-screen bg-canvas p-6">
         <p className="text-lg">Loading…</p>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-stone-100 p-6">
+    <main className="min-h-screen bg-canvas p-6">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-semibold">Room photos</h1>
         <button
@@ -230,7 +230,7 @@ export default function RoomPhotosPage() {
             key={roomType.id}
             type="button"
             className={`min-h-14 rounded-lg px-6 text-lg shadow ${
-              roomType.id === roomTypeId ? "bg-stone-900 text-white" : "bg-white"
+              roomType.id === roomTypeId ? "bg-accent text-on-accent" : "bg-white"
             }`}
             onClick={() => {
               setRoomId("");
@@ -261,8 +261,8 @@ export default function RoomPhotosPage() {
                 type="button"
                 className={`min-h-12 rounded-lg px-4 text-lg ${
                   amenities.includes(amenity)
-                    ? "bg-stone-900 text-white"
-                    : "bg-stone-100"
+                    ? "bg-accent text-on-accent"
+                    : "bg-canvas"
                 }`}
                 onClick={() =>
                   setAmenities((current) =>
@@ -307,7 +307,7 @@ export default function RoomPhotosPage() {
           </label>
           <button
             type="button"
-            className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+            className="min-h-14 rounded-lg bg-accent px-6 text-lg text-on-accent"
             onClick={() => {
               void handleSaveCopy();
             }}
@@ -381,7 +381,7 @@ export default function RoomPhotosPage() {
             </div>
             <button
               type="button"
-              className="min-h-12 rounded-lg bg-stone-100 px-4"
+              className="min-h-12 rounded-lg bg-canvas px-4"
               disabled={index === 0}
               onClick={() => {
                 void movePhoto(photo.id, -1);
@@ -391,7 +391,7 @@ export default function RoomPhotosPage() {
             </button>
             <button
               type="button"
-              className="min-h-12 rounded-lg bg-stone-100 px-4"
+              className="min-h-12 rounded-lg bg-canvas px-4"
               disabled={index === visiblePhotos.length - 1}
               onClick={() => {
                 void movePhoto(photo.id, 1);
@@ -401,7 +401,7 @@ export default function RoomPhotosPage() {
             </button>
             <button
               type="button"
-              className="min-h-12 rounded-lg bg-stone-100 px-4"
+              className="min-h-12 rounded-lg bg-canvas px-4"
               onClick={() => {
                 void setRoomPhotoCover(photo.id).then(() => loadAll(roomTypeId));
               }}
@@ -411,7 +411,7 @@ export default function RoomPhotosPage() {
             {photo.isActive ? (
               <button
                 type="button"
-                className="min-h-12 rounded-lg bg-stone-100 px-4"
+                className="min-h-12 rounded-lg bg-canvas px-4"
                 onClick={() => {
                   void deactivateRoomPhoto(photo.id).then(() =>
                     loadAll(roomTypeId),
@@ -423,7 +423,7 @@ export default function RoomPhotosPage() {
             ) : (
               <button
                 type="button"
-                className="min-h-12 rounded-lg bg-stone-100 px-4"
+                className="min-h-12 rounded-lg bg-canvas px-4"
                 onClick={() => {
                   void reactivateRoomPhoto(photo.id).then(() =>
                     loadAll(roomTypeId),

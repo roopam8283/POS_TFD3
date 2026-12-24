@@ -43,7 +43,7 @@ export function ApprovalPinPopup({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-black/40 p-4 sm:items-center no-print">
-      <div className="my-4 w-full max-w-md rounded-lg bg-white p-5 shadow">
+      <div className="my-4 w-full max-w-md rounded-card bg-surface p-5 shadow-card">
         <h2 className="mb-4 text-2xl font-semibold">{title}</h2>
         <label className="mb-2 block text-lg" htmlFor="approver">
           Approver
@@ -68,7 +68,7 @@ export function ApprovalPinPopup({
         <div className="mt-4 flex gap-3">
           <button
             type="button"
-            className="min-h-12 flex-1 rounded-lg bg-stone-200 text-lg"
+            className="min-h-12 flex-1 rounded-card bg-surface-2 text-lg"
             onClick={onCancel}
             disabled={busy}
           >
@@ -76,7 +76,7 @@ export function ApprovalPinPopup({
           </button>
           <button
             type="button"
-            className="min-h-12 flex-1 rounded-lg bg-stone-900 text-lg text-white disabled:bg-stone-400"
+            className="min-h-12 flex-1 rounded-card bg-accent text-lg text-on-accent disabled:opacity-50"
             disabled={busy || managerPin.length < 4}
             onClick={() => {
               setBusy(true);

@@ -95,14 +95,14 @@ export default function BookingDetailPage() {
 
   if (!booking) {
     return (
-      <main className="min-h-screen bg-stone-100 p-6">
+      <main className="min-h-screen bg-canvas p-6">
         <p className="text-lg">Loading…</p>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-stone-100 p-6">
+    <main className="min-h-screen bg-canvas p-6">
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-3xl font-semibold">{booking.customerName}</h1>
         <button type="button" className="min-h-14 rounded-lg bg-white px-6 shadow" onClick={() => router.push("/bookings")}>

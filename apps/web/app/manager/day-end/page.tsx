@@ -55,7 +55,7 @@ export default function DayEndPage() {
   }, [router]);
 
   return (
-    <main className="min-h-screen bg-stone-100 p-6">
+    <main className="min-h-screen bg-canvas p-6">
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-3xl font-semibold">Day-end close</h1>
         <button
@@ -101,7 +101,7 @@ export default function DayEndPage() {
       <div className="grid gap-2">
         <button
           type="button"
-          className="min-h-14 rounded-lg bg-stone-900 text-lg text-white"
+          className="min-h-14 rounded-lg bg-accent text-lg text-on-accent"
           disabled={closed}
           onClick={() => {
             void closeDayEnd()

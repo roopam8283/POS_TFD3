@@ -91,7 +91,7 @@ export default function BillPage() {
 
   if (!bill) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-stone-100">
+      <main className="flex min-h-screen items-center justify-center bg-canvas">
         <p className="text-xl">{error || "Loading…"}</p>
       </main>
     );
@@ -101,7 +101,7 @@ export default function BillPage() {
   const cashier = canTakePayment(role);
 
   return (
-    <main className="min-h-screen bg-stone-100 p-4">
+    <main className="min-h-screen bg-canvas p-4">
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
           <h1 className="text-3xl font-semibold">Bill {bill.billNumber}</h1>
@@ -140,7 +140,7 @@ export default function BillPage() {
         ))}
         <p className="text-lg">Discount {formatRupees(bill.discountPaise)}</p>
         <p className="text-lg">Rounding {formatRupees(bill.roundingPaise)}</p>
-        <p className="mt-2 text-2xl font-semibold">
+        <p className="mt-2 text-4xl font-semibold">
           Total {formatRupees(bill.totalPaise)}
         </p>
         <p className="text-lg">Remaining {formatRupees(bill.remainingPaise)}</p>
@@ -153,7 +153,7 @@ export default function BillPage() {
             <button
               type="button"
               className={`min-h-12 rounded-lg px-4 ${
-                discountType === "flat" ? "bg-stone-900 text-white" : "bg-stone-200"
+                discountType === "flat" ? "bg-accent text-on-accent" : "bg-stone-200"
               }`}
               onClick={() => setDiscountType("flat")}
             >
@@ -163,7 +163,7 @@ export default function BillPage() {
               type="button"
               className={`min-h-12 rounded-lg px-4 ${
                 discountType === "percent"
-                  ? "bg-stone-900 text-white"
+                  ? "bg-accent text-on-accent"
                   : "bg-stone-200"
               }`}
               onClick={() => setDiscountType("percent")}
@@ -189,7 +189,7 @@ export default function BillPage() {
           </label>
           <button
             type="button"
-            className="min-h-14 w-full rounded-lg bg-stone-900 text-lg text-white disabled:bg-stone-400"
+            className="min-h-14 w-full rounded-lg bg-accent text-lg text-on-accent disabled:bg-stone-400"
             disabled={busy}
             onClick={() => setApproval("discount")}
           >
@@ -268,7 +268,7 @@ export default function BillPage() {
             ))}
           </div>
           {changePaise !== null ? (
-            <p className="mt-3 text-xl">Change {formatRupees(changePaise)}</p>
+            <p className="mt-3 text-4xl font-semibold">Change {formatRupees(changePaise)}</p>
           ) : null}
           <button
             type="button"
