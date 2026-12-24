@@ -10,6 +10,15 @@ import {
   runSeed,
 } from "./setup";
 
+function kolkataToday(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
 type StaffMember = { id: string; name: string; role: string };
 type BookingBody = {
   booking: {
@@ -358,7 +367,7 @@ describe("banquet bookings", () => {
     );
     expect(exportedBookings.bookings.length).toBeGreaterThan(0);
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = kolkataToday();
     const exportedPayments = await collectExport(
       prisma,
       outlet.id,
