@@ -1,0 +1,145 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import {
+  fetchGuestViewSettings,
+  fetchMe,
+  isOwnerRole,
+  updateGuestViewSettings,
+  type GuestViewSettings,
+} from "../../../lib/api";
+import { clearSessionToken, getSessionToken } from "../../../lib/session";
+
+export default function GuestViewSettingsPage() {
+  const router = useRouter();
+  const [settings, setSettings] = useState<GuestViewSettings | null>(null);
+  const [error, setError] = useState("");
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    async function boot(): Promise<void> {
+      if (!getSessionToken()) {
+        router.replace("/");
+        return;
+      }
+      try {
+        const me = await fetchMe();
+        if (!isOwnerRole(me.user.role)) {
+          router.replace("/manager/menu");
+          return;
+        }
+        const result = await fetchGuestViewSettings();
+        setSettings(result.settings);
+        setReady(true);
+      } catch {
+        clearSessionToken();
+        router.replace("/");
+      }
+    }
+    void boot();
+  }, [router]);
+
+  async function save(): Promise<void> {
+    if (!settings) {
+      return;
+    }
+    try {
+      const result = await updateGuestViewSettings(settings);
+      setSettings(result.settings);
+      setError("");
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "Save failed");
+    }
+  }
+
+  if (!ready || !settings) {
+    return (
+      <main className="min-h-screen bg-stone-100 p-6">
+        <p className="text-lg">Loading…</p>
+      </main>
+    );
+  }
+
+  return (
+    <main className="min-h-screen bg-stone-100 p-6">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-semibold">Guest view</h1>
+        <button
+          type="button"
+          className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
+          onClick={() => router.push("/manager/menu")}
+        >
+          Back
+        </button>
+      </div>
+      {error ? <p className="mb-4 text-lg text-red-700">{error}</p> : null}
+      <section className="rounded-lg bg-white p-4 shadow">
+        {(
+          [
+            ["guestShowPrice", "Show price"],
+            ["guestShowAvailability", "Show availability"],
+            ["guestShowCount", "Show rooms free tonight"],
+            ["guestShowRoomNumbers", "Show room numbers"],
+            ["guestPricesIncludeTax", "Prices include GST"],
+          ] as const
+        ).map(([key, label]) => (
+          <label key={key} className="mb-3 flex min-h-12 items-center gap-3 text-lg">
+            <input
+              type="checkbox"
+              className="h-6 w-6"
+              checked={settings[key]}
+              onChange={(event) =>
+                setSettings({ ...settings, [key]: event.target.checked })
+              }
+            />
+            {label}
+          </label>
+        ))}
+        <label className="mb-3 block text-lg">
+          Phone number to display
+          <input
+            className="mt-1 min-h-12 w-full rounded border px-3"
+            value={settings.guestPhone}
+            onChange={(event) =>
+              setSettings({ ...settings, guestPhone: event.target.value })
+            }
+          />
+        </label>
+        <label className="mb-3 block text-lg">
+          Short notice
+          <input
+            className="mt-1 min-h-12 w-full rounded border px-3"
+            value={settings.guestNotice}
+            onChange={(event) =>
+              setSettings({ ...settings, guestNotice: event.target.value })
+            }
+            placeholder="Check-in 12 noon, check-out 11 am"
+          />
+        </label>
+        <label className="mb-4 block text-lg">
+          Idle minutes before PIN lock
+          <input
+            className="mt-1 min-h-12 w-32 rounded border px-3"
+            value={String(settings.guestIdleMinutes)}
+            onChange={(event) =>
+              setSettings({
+                ...settings,
+                guestIdleMinutes: Number(event.target.value) || 10,
+              })
+            }
+          />
+        </label>
+        <button
+          type="button"
+          className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+          onClick={() => {
+            void save();
+          }}
+        >
+          Save
+        </button>
+      </section>
+    </main>
+  );
+}

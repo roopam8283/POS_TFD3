@@ -8,3 +8,5 @@ coverage/
 apps/web/next-env.d.ts
 packages/db/src/generated/
 *.tsbuildinfo
+uploads/
+POS_TFD_uploads/

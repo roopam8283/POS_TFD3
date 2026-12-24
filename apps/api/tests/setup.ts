@@ -1,5 +1,6 @@
 import { execFileSync, execSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -9,6 +10,10 @@ const rootEnv = path.join(repoRoot, ".env");
 
 if (existsSync(rootEnv)) {
   process.loadEnvFile(rootEnv);
+}
+
+if (!process.env.UPLOAD_DIR || process.env.UPLOAD_DIR.trim() === "") {
+  process.env.UPLOAD_DIR = mkdtempSync(path.join(tmpdir(), "pos-tfd-uploads-"));
 }
 
 export const TEST_DATABASE_URL =

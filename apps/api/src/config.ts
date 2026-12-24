@@ -1,3 +1,6 @@
+import { homedir } from "node:os";
+import path from "node:path";
+
 export type AppConfig = {
   outletCode: string;
   sessionTtlHours: number;
@@ -11,7 +14,12 @@ export type AppConfig = {
   approvalRateLimitIpWindowMs: number;
   approvalRateLimitAccountMax: number;
   approvalRateLimitAccountWindowMs: number;
+  uploadDir: string;
 };
+
+function defaultUploadDir(): string {
+  return path.join(homedir(), "POS_TFD_uploads");
+}
 
 function readPositiveInt(name: string, fallback: number): number {
   const raw = process.env[name];
@@ -63,5 +71,9 @@ export function loadConfig(): AppConfig {
       "APPROVAL_RATE_LIMIT_ACCOUNT_WINDOW_MS",
       300_000,
     ),
+    uploadDir:
+      process.env.UPLOAD_DIR && process.env.UPLOAD_DIR.trim() !== ""
+        ? process.env.UPLOAD_DIR
+        : defaultUploadDir(),
   };
 }

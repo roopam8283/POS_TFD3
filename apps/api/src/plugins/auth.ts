@@ -128,3 +128,12 @@ export function requireShiftUser(user: AuthUser | null): boolean {
 export function requireKotSender(user: AuthUser | null): boolean {
   return requireOrderTaker(user) || user?.role === "kitchen";
 }
+
+export function requireGuestView(user: AuthUser | null): boolean {
+  return (
+    user?.role === "owner" ||
+    user?.role === "manager" ||
+    user?.role === "waiter" ||
+    user?.role === "front_desk"
+  );
+}

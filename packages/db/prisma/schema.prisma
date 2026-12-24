@@ -126,6 +126,14 @@ model Outlet {
   billPrefix         String   @default("") @map("bill_prefix")
   billStartNumber    Int      @default(1) @map("bill_start_number")
   zoneBillPrefixes   Json     @default("{}") @map("zone_bill_prefixes")
+  guestShowPrice     Boolean  @default(true) @map("guest_show_price")
+  guestShowAvailability Boolean @default(true) @map("guest_show_availability")
+  guestShowCount     Boolean  @default(true) @map("guest_show_count")
+  guestShowRoomNumbers Boolean @default(false) @map("guest_show_room_numbers")
+  guestPricesIncludeTax Boolean @default(false) @map("guest_prices_include_tax")
+  guestPhone         String   @default("") @map("guest_phone")
+  guestNotice        String   @default("") @map("guest_notice")
+  guestIdleMinutes   Int      @default(10) @map("guest_idle_minutes")
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")
 
@@ -164,6 +172,7 @@ model Outlet {
   exports        ExportRecord[]
   billTemplate   BillTemplate?
   billTemplateVersions BillTemplateVersion[]
+  roomPhotos     RoomPhoto[]
 
   @@map("outlets")
 }
@@ -323,16 +332,20 @@ model Table {
 }
 
 model RoomType {
-  id         String   @id @default(uuid()) @db.Uuid
-  outletId   String   @map("outlet_id") @db.Uuid
-  name       String
-  taxRateBps Int      @map("tax_rate_bps")
-  hsnSac     String   @default("") @map("hsn_sac")
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  id          String   @id @default(uuid()) @db.Uuid
+  outletId    String   @map("outlet_id") @db.Uuid
+  name        String
+  taxRateBps  Int      @map("tax_rate_bps")
+  hsnSac      String   @default("") @map("hsn_sac")
+  description String   @default("")
+  amenities   String[] @default([])
+  maxGuests   Int      @default(2) @map("max_guests")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
 
-  outlet Outlet @relation(fields: [outletId], references: [id])
+  outlet Outlet      @relation(fields: [outletId], references: [id])
   rooms  Room[]
+  photos RoomPhoto[]
 
   @@unique([outletId, name])
   @@index([outletId])
@@ -353,15 +366,41 @@ model Room {
   createdAt   DateTime   @default(now()) @map("created_at")
   updatedAt   DateTime   @updatedAt @map("updated_at")
 
-  outlet   Outlet   @relation(fields: [outletId], references: [id])
-  roomType RoomType @relation(fields: [roomTypeId], references: [id])
+  outlet   Outlet      @relation(fields: [outletId], references: [id])
+  roomType RoomType    @relation(fields: [roomTypeId], references: [id])
   stays    Stay[]
   orders   Order[]
+  photos   RoomPhoto[]
 
   @@unique([outletId, number])
   @@index([outletId])
   @@index([roomTypeId])
   @@map("rooms")
+}
+
+model RoomPhoto {
+  id          String   @id @default(uuid()) @db.Uuid
+  outletId    String   @map("outlet_id") @db.Uuid
+  roomTypeId  String   @map("room_type_id") @db.Uuid
+  roomId      String?  @map("room_id") @db.Uuid
+  caption     String   @default("")
+  sortOrder   Int      @default(0) @map("sort_order")
+  isCover     Boolean  @default(false) @map("is_cover")
+  isActive    Boolean  @default(true) @map("is_active")
+  storageName String   @map("storage_name")
+  thumbName   String   @map("thumb_name")
+  mimeType    String   @map("mime_type")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  outlet   Outlet   @relation(fields: [outletId], references: [id])
+  roomType RoomType @relation(fields: [roomTypeId], references: [id])
+  room     Room?    @relation(fields: [roomId], references: [id])
+
+  @@index([outletId])
+  @@index([roomTypeId])
+  @@index([roomId])
+  @@map("room_photos")
 }
 
 model Order {

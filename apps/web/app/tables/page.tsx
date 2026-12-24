@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
+  canShowRooms,
   canTakeOrders,
   canTakePayment,
   createOrder,
@@ -124,6 +125,15 @@ export default function TablesPage() {
               onClick={() => router.push("/manager/menu")}
             >
               Menu
+            </button>
+          ) : null}
+          {user && canShowRooms(user.role) ? (
+            <button
+              type="button"
+              className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
+              onClick={() => router.push("/guest-rooms")}
+            >
+              Show rooms
             </button>
           ) : null}
           <button

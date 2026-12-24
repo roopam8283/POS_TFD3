@@ -14,16 +14,24 @@ const ROOM_STATUSES = [
 
 const idParamsSchema = z.object({ id: z.string().uuid() });
 
+const amenitySchema = z.string().trim().min(1).max(40);
+
 const roomTypeCreateSchema = z.object({
   name: z.string().trim().min(1),
   taxRateBps: z.number(),
   hsnSac: z.string().trim().max(16).optional(),
+  description: z.string().trim().max(500).optional(),
+  amenities: z.array(amenitySchema).max(20).optional(),
+  maxGuests: z.number().int().positive().max(20).optional(),
 });
 
 const roomTypePatchSchema = z.object({
   name: z.string().trim().min(1).optional(),
   taxRateBps: z.number().optional(),
   hsnSac: z.string().trim().max(16).optional(),
+  description: z.string().trim().max(500).optional(),
+  amenities: z.array(amenitySchema).max(20).optional(),
+  maxGuests: z.number().int().positive().max(20).optional(),
 });
 
 const roomCreateSchema = z.object({
@@ -83,12 +91,18 @@ function serializeRoomType(roomType: {
   name: string;
   taxRateBps: number;
   hsnSac: string;
+  description: string;
+  amenities: string[];
+  maxGuests: number;
 }) {
   return {
     id: roomType.id,
     name: roomType.name,
     taxRateBps: roomType.taxRateBps,
     hsnSac: roomType.hsnSac,
+    description: roomType.description,
+    amenities: roomType.amenities,
+    maxGuests: roomType.maxGuests,
   };
 }
 
@@ -184,6 +198,9 @@ export async function registerRoomRoutes(
               name: body.data.name,
               taxRateBps: body.data.taxRateBps,
               hsnSac: body.data.hsnSac ?? "",
+              description: body.data.description ?? "",
+              amenities: body.data.amenities ?? [],
+              maxGuests: body.data.maxGuests ?? 2,
             },
           });
           await tx.auditLog.create({

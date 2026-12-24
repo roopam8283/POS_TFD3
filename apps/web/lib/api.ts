@@ -16,7 +16,7 @@ type ApiError = {
   error?: string;
 };
 
-async function parseJson(response: Response): Promise<unknown> {
+export async function parseJson(response: Response): Promise<unknown> {
   const text = await response.text();
   if (text === "") {
     return {};
@@ -264,6 +264,15 @@ export function isOwnerRole(role: string): boolean {
   return role === "owner";
 }
 
+export function canShowRooms(role: string): boolean {
+  return (
+    role === "owner" ||
+    role === "manager" ||
+    role === "waiter" ||
+    role === "front_desk"
+  );
+}
+
 export type OwnerStaffMember = {
   id: string;
   name: string;
@@ -430,6 +439,9 @@ export type RoomTypeView = {
   name: string;
   taxRateBps: number;
   hsnSac: string;
+  description: string;
+  amenities: string[];
+  maxGuests: number;
 };
 
 export type RoomStatus = "vacant" | "occupied" | "cleaning" | "out_of_service";
@@ -467,7 +479,14 @@ export function createRoomType(body: {
 
 export function updateRoomType(
   id: string,
-  body: { name?: string; taxRateBps?: number; hsnSac?: string },
+  body: {
+    name?: string;
+    taxRateBps?: number;
+    hsnSac?: string;
+    description?: string;
+    amenities?: string[];
+    maxGuests?: number;
+  },
 ): Promise<{ roomType: RoomTypeView }> {
   return apiRequest(`/manager/room-types/${id}`, {
     method: "PATCH",
@@ -1393,6 +1412,156 @@ export function saveBillSeries(body: {
 }): Promise<{ series: BillTemplateView["series"] }> {
   return apiRequest("/owner/bill-series", {
     method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export type RoomPhotoView = {
+  id: string;
+  roomTypeId: string;
+  roomId: string | null;
+  caption: string;
+  sortOrder: number;
+  isCover: boolean;
+  isActive: boolean;
+};
+
+export type GuestViewSettings = {
+  guestShowPrice: boolean;
+  guestShowAvailability: boolean;
+  guestShowCount: boolean;
+  guestShowRoomNumbers: boolean;
+  guestPricesIncludeTax: boolean;
+  guestPhone: string;
+  guestNotice: string;
+  guestIdleMinutes: number;
+};
+
+export type GuestRoomTypeView = {
+  id: string;
+  name: string;
+  description: string;
+  amenities: string[];
+  maxGuests: number;
+  price: { minPaise: number; maxPaise: number; includesTax: boolean } | null;
+  availability: {
+    badge: "available" | "few_left" | "fully_booked";
+    freeCount: number | null;
+  } | null;
+  roomNumbers: string[];
+  photos: Array<{ id: string; caption: string; isCover: boolean }>;
+};
+
+export function fetchManagerRoomPhotos(query?: {
+  roomTypeId?: string;
+  roomId?: string;
+}): Promise<{ photos: RoomPhotoView[] }> {
+  const params = new URLSearchParams();
+  if (query?.roomTypeId) {
+    params.set("roomTypeId", query.roomTypeId);
+  }
+  if (query?.roomId) {
+    params.set("roomId", query.roomId);
+  }
+  const suffix = params.size > 0 ? `?${params.toString()}` : "";
+  return apiRequest(`/manager/room-photos${suffix}`);
+}
+
+export async function uploadRoomPhoto(form: FormData): Promise<{ photo: RoomPhotoView }> {
+  const token = getSessionToken();
+  const response = await fetch("/api/manager/room-photos", {
+    method: "POST",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: form,
+  });
+  const body = (await parseJson(response)) as { photo: RoomPhotoView } & ApiError;
+  if (!response.ok) {
+    throw new Error(body.error ?? "Upload failed");
+  }
+  return body;
+}
+
+export function updateRoomPhoto(
+  id: string,
+  body: { caption?: string; sortOrder?: number },
+): Promise<{ photo: RoomPhotoView }> {
+  return apiRequest(`/manager/room-photos/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export function setRoomPhotoCover(id: string): Promise<{ photo: RoomPhotoView }> {
+  return apiRequest(`/manager/room-photos/${id}/cover`, { method: "POST" });
+}
+
+export function reorderRoomPhotos(
+  photoIds: string[],
+): Promise<{ photos: RoomPhotoView[] }> {
+  return apiRequest("/manager/room-photos/reorder", {
+    method: "POST",
+    body: JSON.stringify({ photoIds }),
+  });
+}
+
+export function deactivateRoomPhoto(
+  id: string,
+): Promise<{ photo: RoomPhotoView }> {
+  return apiRequest(`/manager/room-photos/${id}/deactivate`, { method: "POST" });
+}
+
+export function reactivateRoomPhoto(
+  id: string,
+): Promise<{ photo: RoomPhotoView }> {
+  return apiRequest(`/manager/room-photos/${id}/reactivate`, { method: "POST" });
+}
+
+export function deleteRoomPhoto(id: string): Promise<{ ok: boolean }> {
+  return apiRequest(`/manager/room-photos/${id}`, { method: "DELETE" });
+}
+
+export async function fetchRoomPhotoBlob(
+  id: string,
+  thumb = false,
+): Promise<Blob> {
+  const token = getSessionToken();
+  const response = await fetch(
+    `/api/room-photos/${id}${thumb ? "/thumb" : ""}`,
+    {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    },
+  );
+  if (!response.ok) {
+    throw new Error("Could not load photo");
+  }
+  return response.blob();
+}
+
+export function fetchGuestRooms(): Promise<{
+  settings: GuestViewSettings;
+  roomTypes: GuestRoomTypeView[];
+}> {
+  return apiRequest("/guest-rooms");
+}
+
+export function unlockGuestMode(pin: string): Promise<{ ok: boolean }> {
+  return apiRequest("/guest-mode/unlock", {
+    method: "POST",
+    body: JSON.stringify({ pin }),
+  });
+}
+
+export function fetchGuestViewSettings(): Promise<{
+  settings: GuestViewSettings;
+}> {
+  return apiRequest("/manager/guest-view-settings");
+}
+
+export function updateGuestViewSettings(
+  body: Partial<GuestViewSettings>,
+): Promise<{ settings: GuestViewSettings }> {
+  return apiRequest("/owner/guest-view-settings", {
+    method: "PATCH",
     body: JSON.stringify(body),
   });
 }

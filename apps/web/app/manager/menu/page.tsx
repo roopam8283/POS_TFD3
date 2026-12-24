@@ -365,6 +365,20 @@ export default function ManagerMenuPage() {
           <button
             type="button"
             className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
+            onClick={() => router.push("/manager/room-photos")}
+          >
+            Room photos
+          </button>
+          <button
+            type="button"
+            className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
+            onClick={() => router.push("/guest-rooms")}
+          >
+            Show rooms
+          </button>
+          <button
+            type="button"
+            className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
             onClick={() => router.push("/rooms")}
           >
             Room board
@@ -399,6 +413,15 @@ export default function ManagerMenuPage() {
               onClick={() => router.push("/owner/bill-template")}
             >
               Bill template
+            </button>
+          ) : null}
+          {isOwner ? (
+            <button
+              type="button"
+              className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
+              onClick={() => router.push("/owner/guest-view")}
+            >
+              Guest view
             </button>
           ) : null}
           <button

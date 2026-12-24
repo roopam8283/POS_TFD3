@@ -83,7 +83,7 @@ export function SessionHeader() {
     };
   }, [pathname, renderedToken, router]);
 
-  if (!user || pathname === "/") {
+  if (!user || pathname === "/" || pathname === "/guest-rooms") {
     return null;
   }
 

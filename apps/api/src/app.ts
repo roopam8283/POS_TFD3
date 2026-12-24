@@ -4,6 +4,7 @@ import Fastify, {
   type FastifyRequest,
   type preHandlerHookHandler,
 } from "fastify";
+import multipart from "@fastify/multipart";
 import rateLimit from "@fastify/rate-limit";
 import { registerAuth } from "./plugins/auth.js";
 import { registerAuditRoutes } from "./routes/audit.js";
@@ -15,10 +16,14 @@ import { registerBookingRoutes } from "./routes/bookings.js";
 import { registerDayEndRoutes } from "./routes/day-end.js";
 import { registerExportRoutes } from "./routes/exports.js";
 import { registerFloorRoutes } from "./routes/floor.js";
+import { registerGuestRoomRoutes } from "./routes/guest-rooms.js";
 import { registerMenuRoutes } from "./routes/menu.js";
 import { registerOrderRoutes } from "./routes/orders.js";
 import { registerPrintRoutes } from "./routes/print.js";
+import { registerRoomPhotoRoutes } from "./routes/room-photos.js";
 import { registerRoomRoutes } from "./routes/rooms.js";
+import { ensureUploadDir } from "./photos/store.js";
+import { MAX_PHOTO_BYTES } from "./photos/process.js";
 import { registerStayRoutes } from "./routes/stays.js";
 import { registerShiftRoutes } from "./routes/shifts.js";
 import { registerTableRoutes } from "./routes/tables.js";
@@ -78,6 +83,7 @@ function prependPreHandlers(
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     logger: false,
+    bodyLimit: MAX_PHOTO_BYTES + 64 * 1024,
     trustProxy: (address) =>
       address === "127.0.0.1" ||
       address === "::1" ||
@@ -107,6 +113,20 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           ? error.error
           : "Request failed";
     void reply.code(statusCode).send({ error: message });
+  });
+
+  await ensureUploadDir(deps.config.uploadDir);
+
+  await app.register(multipart, {
+    throwFileSizeLimit: true,
+    limits: {
+      fieldNameSize: 100,
+      fieldSize: 1024,
+      fields: 8,
+      fileSize: MAX_PHOTO_BYTES,
+      files: 1,
+      parts: 10,
+    },
   });
 
   await app.register(rateLimit, {
@@ -184,6 +204,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerFloorRoutes(app, deps);
   await registerTableRoutes(app, deps);
   await registerRoomRoutes(app, deps);
+  await registerRoomPhotoRoutes(app, deps);
+  await registerGuestRoomRoutes(app, deps);
   await registerStayRoutes(app, deps);
   await registerOrderRoutes(app, deps);
   await registerBookingRoutes(app, deps);

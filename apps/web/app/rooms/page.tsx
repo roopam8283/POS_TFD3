@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
+  canShowRooms,
   checkInStay,
   fetchMe,
   fetchRooms,
@@ -37,6 +38,7 @@ export default function FrontDeskRoomsPage() {
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
   const [isManager, setIsManager] = useState(false);
+  const [showRooms, setShowRooms] = useState(false);
   const [checkInRoom, setCheckInRoom] = useState<RoomView | null>(null);
   const [guestName, setGuestName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
@@ -65,6 +67,7 @@ export default function FrontDeskRoomsPage() {
           return;
         }
         setIsManager(isManagerRole(me.user.role));
+        setShowRooms(canShowRooms(me.user.role));
         await loadRooms();
         setReady(true);
       } catch {
@@ -114,6 +117,15 @@ export default function FrontDeskRoomsPage() {
       <div className="mb-6 flex items-center justify-between gap-4">
         <h1 className="text-3xl font-semibold">Room board</h1>
         <div className="flex flex-wrap gap-3">
+          {showRooms ? (
+            <button
+              type="button"
+              className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
+              onClick={() => router.push("/guest-rooms")}
+            >
+              Show rooms
+            </button>
+          ) : null}
           <button
             type="button"
             className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
