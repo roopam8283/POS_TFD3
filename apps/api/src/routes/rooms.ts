@@ -3,7 +3,7 @@ import type { RoomStatus } from "@pos/db";
 import { z } from "zod";
 import type { AppDeps, AuthUser } from "../types.js";
 import { isPaise, isTaxRateBps } from "../money.js";
-import { requireManager } from "../plugins/auth.js";
+import { requireManager, requireOrderTaker } from "../plugins/auth.js";
 
 const ROOM_STATUSES = [
   "vacant",
@@ -65,6 +65,14 @@ async function forbidUnlessManager(
 }
 
 function canViewRooms(user: AuthUser): boolean {
+  return (
+    requireManager(user) ||
+    user.role === "front_desk" ||
+    requireOrderTaker(user)
+  );
+}
+
+function canChangeRoomStatus(user: AuthUser): boolean {
   return requireManager(user) || user.role === "front_desk";
 }
 
@@ -91,7 +99,13 @@ function serializeRoom(room: {
   status: RoomStatus;
   isActive: boolean;
   roomType?: { name: string };
+  stays?: Array<{
+    id: string;
+    guestName: string;
+    expectedCheckOutDate: string;
+  }>;
 }) {
+  const stay = room.stays?.[0] ?? null;
   return {
     id: room.id,
     roomTypeId: room.roomTypeId,
@@ -103,8 +117,20 @@ function serializeRoom(room: {
     taxRateBps: room.taxRateBps,
     status: room.status,
     isActive: room.isActive,
+    stayId: stay?.id ?? null,
+    guestName: stay?.guestName ?? null,
+    expectedCheckOutDate: stay?.expectedCheckOutDate ?? null,
   };
 }
+
+const stayInclude = {
+  roomType: { select: { name: true } },
+  stays: {
+    where: { status: "in_house" as const },
+    select: { id: true, guestName: true, expectedCheckOutDate: true },
+    take: 1,
+  },
+};
 
 function isFrontDeskStatusChange(from: RoomStatus, to: RoomStatus): boolean {
   return (
@@ -248,7 +274,7 @@ export async function registerRoomRoutes(
       }
       const rooms = await deps.prisma.room.findMany({
         where: { outletId: user.outletId },
-        include: { roomType: { select: { name: true } } },
+        include: stayInclude,
         orderBy: { number: "asc" },
       });
       return { rooms: rooms.map(serializeRoom) };
@@ -265,7 +291,7 @@ export async function registerRoomRoutes(
       }
       const rooms = await deps.prisma.room.findMany({
         where: { outletId: user.outletId, isActive: true },
-        include: { roomType: { select: { name: true } } },
+        include: stayInclude,
         orderBy: { number: "asc" },
       });
       return { rooms: rooms.map(serializeRoom) };
@@ -414,7 +440,10 @@ export async function registerRoomRoutes(
       if (!existing) {
         return reply.code(404).send({ error: "Room not found" });
       }
-      if (existing.status === "occupied") {
+      const activeStay = await deps.prisma.stay.findFirst({
+        where: { roomId: existing.id, status: "in_house" },
+      });
+      if (existing.status === "occupied" || activeStay) {
         return reply
           .code(409)
           .send({ error: "Cannot deactivate an occupied room" });
@@ -489,7 +518,7 @@ export async function registerRoomRoutes(
     { preHandler: [app.authenticate] },
     async (request, reply) => {
       const user = actorOrThrow(request.authUser);
-      if (!canViewRooms(user)) {
+      if (!canChangeRoomStatus(user)) {
         return reply.code(403).send({ error: "Forbidden" });
       }
       const params = idParamsSchema.safeParse(request.params);
@@ -504,6 +533,12 @@ export async function registerRoomRoutes(
       });
       if (!existing) {
         return reply.code(404).send({ error: "Room not found" });
+      }
+
+      if (body.data.status === "occupied") {
+        return reply.code(409).send({
+          error: "Check in a guest to occupy a room",
+        });
       }
 
       if (

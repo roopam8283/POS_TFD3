@@ -348,7 +348,14 @@ export default function ManagerMenuPage() {
             className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
             onClick={() => router.push("/manager/rooms")}
           >
-            Rooms
+            Room setup
+          </button>
+          <button
+            type="button"
+            className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
+            onClick={() => router.push("/rooms")}
+          >
+            Room board
           </button>
           <button
             type="button"

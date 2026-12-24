@@ -24,12 +24,22 @@ export async function expectedCashPaise(
     where: { shiftId, method: "cash" },
     _sum: { amountPaise: true },
   });
+  const stayPayments = await db.stayPayment.aggregate({
+    where: { shiftId, method: "cash" },
+    _sum: { amountPaise: true },
+  });
+  const stayRefunds = await db.stayRefund.aggregate({
+    where: { shiftId, method: "cash" },
+    _sum: { amountPaise: true },
+  });
   return (
     openingCashPaise +
     (payments._sum.amountPaise ?? 0) +
-    (bookingPayments._sum.amountPaise ?? 0) -
+    (bookingPayments._sum.amountPaise ?? 0) +
+    (stayPayments._sum.amountPaise ?? 0) -
     (refunds._sum.amountPaise ?? 0) -
-    (bookingRefunds._sum.amountPaise ?? 0)
+    (bookingRefunds._sum.amountPaise ?? 0) -
+    (stayRefunds._sum.amountPaise ?? 0)
   );
 }
 

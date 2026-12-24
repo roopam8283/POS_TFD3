@@ -113,7 +113,7 @@ describe("room master data", () => {
       headers: { authorization: `Bearer ${token}` },
       payload: { status: "occupied" },
     });
-    expect(occupied.statusCode).toBe(403);
+    expect(occupied.statusCode).toBe(409);
 
     const vacant = await app.inject({
       method: "POST",
@@ -126,6 +126,7 @@ describe("room master data", () => {
 
   it("blocks deactivating an occupied room", async () => {
     const managerToken = await login("manager", "1002");
+    const deskToken = await login("front_desk", "1006");
     const room = await prisma.room.findFirstOrThrow({ where: { number: "202" } });
 
     const occupied = await app.inject({
@@ -134,7 +135,24 @@ describe("room master data", () => {
       headers: { authorization: `Bearer ${managerToken}` },
       payload: { status: "occupied" },
     });
-    expect(occupied.statusCode).toBe(200);
+    expect(occupied.statusCode).toBe(409);
+
+    const checkIn = await app.inject({
+      method: "POST",
+      url: "/stays",
+      headers: { authorization: `Bearer ${deskToken}` },
+      payload: {
+        roomId: room.id,
+        guestName: "Occupied Guest",
+        guestPhone: "9999999999",
+        idType: "aadhaar",
+        idLastFour: "1111",
+        guestCount: 1,
+        expectedCheckOutDate: "2026-12-25",
+        tariffPaise: room.tariffPaise,
+      },
+    });
+    expect(checkIn.statusCode).toBe(201);
 
     const blocked = await app.inject({
       method: "POST",

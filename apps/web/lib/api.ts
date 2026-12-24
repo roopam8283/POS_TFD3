@@ -350,6 +350,9 @@ export type OrderView = {
   id: string;
   zoneId: string;
   tableId: string | null;
+  roomId: string | null;
+  stayId: string | null;
+  roomNumber: string | null;
   orderNumber: string;
   status: string;
   items: OrderItemView[];
@@ -438,6 +441,9 @@ export type RoomView = {
   taxRateBps: number;
   status: RoomStatus;
   isActive: boolean;
+  stayId: string | null;
+  guestName: string | null;
+  expectedCheckOutDate: string | null;
 };
 
 export function fetchRoomTypes(): Promise<{ roomTypes: RoomTypeView[] }> {
@@ -528,6 +534,7 @@ export function fetchOrders(zoneId?: string): Promise<{ orders: OrderView[] }> {
 export function createOrder(body: {
   zoneId: string;
   tableId?: string;
+  roomId?: string;
 }): Promise<{ order: OrderView }> {
   return apiRequest("/orders", {
     method: "POST",
@@ -610,6 +617,14 @@ export function splitOrder(
 
 export function canTakePayment(role: string): boolean {
   return role === "owner" || role === "manager" || role === "cashier";
+}
+
+export function canTakeStayPayment(role: string): boolean {
+  return canTakePayment(role) || role === "front_desk";
+}
+
+export function canManageStays(role: string): boolean {
+  return canManageBookings(role);
 }
 
 export type TaxBreakupLine = {
@@ -1065,4 +1080,160 @@ export function canManageBookings(role: string): boolean {
     role === "cashier" ||
     role === "front_desk"
   );
+}
+
+export type FolioLineView = {
+  id: string;
+  kind: string;
+  description: string;
+  quantity: number;
+  unitPricePaise: number;
+  taxRateBps: number;
+  nightDate: string | null;
+  orderId: string | null;
+  removed: boolean;
+};
+
+export type StayView = {
+  id: string;
+  roomId: string;
+  roomNumber: string;
+  guestName: string;
+  guestPhone: string;
+  idType: string;
+  idLastFour: string;
+  guestCount: number;
+  checkedInAt: string;
+  expectedCheckOutDate: string;
+  checkedOutAt: string | null;
+  tariffPaise: number;
+  taxRateBps: number;
+  status: string;
+  folioLocked: boolean;
+  billId: string | null;
+  advancePaise: number;
+  totalPaise: number;
+  remainingPaise: number;
+  taxPaise: number;
+  discountPaise: number;
+  lines: FolioLineView[];
+  unpostedOrders: Array<{ id: string; orderNumber: string; status: string }>;
+};
+
+export function fetchStay(id: string): Promise<{ stay: StayView }> {
+  return apiRequest(`/stays/${id}`);
+}
+
+export function checkInStay(body: {
+  roomId: string;
+  guestName: string;
+  guestPhone: string;
+  idType: string;
+  idLastFour: string;
+  guestCount: number;
+  expectedCheckOutDate: string;
+  tariffPaise: number;
+}): Promise<{ stay: StayView }> {
+  return apiRequest("/stays", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function addStayAdvance(
+  id: string,
+  body: { amountPaise: number; method: "cash" | "upi" | "card"; reference?: string },
+): Promise<{ stay: StayView }> {
+  return apiRequest(`/stays/${id}/advances`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function addStayExtra(
+  id: string,
+  body: { description: string; amountPaise: number; taxRateBps: number },
+): Promise<{ stay: StayView }> {
+  return apiRequest(`/stays/${id}/extras`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function applyStayDiscount(
+  id: string,
+  body: {
+    type: "flat" | "percent";
+    value: number;
+    reason: string;
+    approverUserId: string;
+    managerPin: string;
+  },
+): Promise<{ stay: StayView }> {
+  return apiRequest(`/stays/${id}/discount`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function changeStayDates(
+  id: string,
+  body: {
+    expectedCheckOutDate: string;
+    reason: string;
+    approverUserId: string;
+    managerPin: string;
+  },
+): Promise<{ stay: StayView }> {
+  return apiRequest(`/stays/${id}/dates`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export function checkoutStay(
+  id: string,
+  body: {
+    method?: "cash" | "upi" | "card";
+    amountPaise?: number;
+    tenderedPaise?: number;
+    reference?: string;
+  },
+): Promise<{ stay: StayView }> {
+  return apiRequest(`/stays/${id}/checkout`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function refundStay(
+  id: string,
+  body: {
+    amountPaise: number;
+    method: "cash" | "upi" | "card";
+    reason: string;
+    approverUserId: string;
+    managerPin: string;
+  },
+): Promise<{ stay: StayView }> {
+  return apiRequest(`/stays/${id}/refunds`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function creditStay(
+  id: string,
+  body: {
+    amountPaise: number;
+    reason: string;
+    approverUserId: string;
+    managerPin: string;
+  },
+): Promise<{ stay: StayView }> {
+  return apiRequest(`/stays/${id}/credit-notes`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function printStay(id: string): Promise<{ printJob: { id: string } }> {
+  return apiRequest(`/stays/${id}/print`, { method: "POST" });
 }

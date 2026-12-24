@@ -17,6 +17,7 @@ import {
 } from "../orders/state.js";
 import { writeOutbox } from "../orders/outbox.js";
 import { orderTotals } from "../orders/totals.js";
+import { postRoomServiceOrder } from "../stays/folio.js";
 
 const OCCUPIED_STATUSES = ["open", "kot_sent", "served", "billed"] as const;
 
@@ -30,6 +31,7 @@ const createOrderSchema = z.object({
   id: z.string().uuid().optional(),
   zoneId: z.string().uuid(),
   tableId: z.string().uuid().optional(),
+  roomId: z.string().uuid().optional(),
 });
 
 const addItemSchema = z.object({
@@ -74,7 +76,10 @@ const listQuerySchema = z.object({
 });
 
 type Tx = Prisma.TransactionClient;
-type OrderWithItems = Order & { items: OrderItem[] };
+type OrderWithItems = Order & {
+  items: OrderItem[];
+  room?: { number: string } | null;
+};
 
 function actorOrThrow(user: AuthUser | null): AuthUser {
   if (!user) {
@@ -108,6 +113,9 @@ function serializeOrder(order: OrderWithItems) {
     outletId: order.outletId,
     zoneId: order.zoneId,
     tableId: order.tableId,
+    roomId: order.roomId,
+    stayId: order.stayId,
+    roomNumber: order.room?.number ?? null,
     openedByUserId: order.openedByUserId,
     orderNumber: order.orderNumber,
     status: order.status,
@@ -133,7 +141,10 @@ async function loadOrder(
 ): Promise<OrderWithItems> {
   const order = await tx.order.findFirst({
     where: { id: orderId, outletId },
-    include: { items: { orderBy: { createdAt: "asc" } } },
+    include: {
+      items: { orderBy: { createdAt: "asc" } },
+      room: { select: { number: true } },
+    },
   });
   if (!order) {
     throw new OrderRuleError(404, "Order not found");
@@ -299,7 +310,10 @@ export async function registerOrderRoutes(
           zoneId: query.data.zoneId,
           status: { in: ["open", "kot_sent", "served"] },
         },
-        include: { items: { orderBy: { createdAt: "asc" } } },
+        include: {
+          items: { orderBy: { createdAt: "asc" } },
+          room: { select: { number: true } },
+        },
         orderBy: { createdAt: "desc" },
       });
       return { orders: orders.map(serializeOrder) };
@@ -324,7 +338,7 @@ export async function registerOrderRoutes(
           if (body.data.id) {
             const existing = await tx.order.findFirst({
               where: { id: body.data.id, outletId: user.outletId },
-              include: { items: true },
+              include: { items: true, room: { select: { number: true } } },
             });
             if (existing) {
               return existing;
@@ -339,11 +353,44 @@ export async function registerOrderRoutes(
           }
 
           const isStall = zone.code === "outdoor_stall";
-          if (isStall && body.data.tableId) {
+          const isRooms = zone.code === "rooms";
+          if (isStall && (body.data.tableId || body.data.roomId)) {
             throw new OrderRuleError(400, "Stall orders do not use a table");
           }
-          if (!isStall && !body.data.tableId) {
+          if (isRooms) {
+            if (!body.data.roomId || body.data.tableId) {
+              throw new OrderRuleError(400, "Room is required");
+            }
+          } else if (!isStall && !body.data.tableId) {
             throw new OrderRuleError(400, "Table is required");
+          }
+          if (!isRooms && body.data.roomId) {
+            throw new OrderRuleError(400, "Room is only used for room service");
+          }
+
+          let stayId: string | undefined;
+          if (body.data.roomId) {
+            const room = await tx.room.findFirst({
+              where: {
+                id: body.data.roomId,
+                outletId: user.outletId,
+                isActive: true,
+              },
+            });
+            if (!room) {
+              throw new OrderRuleError(404, "Room not found");
+            }
+            const stay = await tx.stay.findFirst({
+              where: {
+                outletId: user.outletId,
+                roomId: room.id,
+                status: "in_house",
+              },
+            });
+            if (!stay || room.status !== "occupied") {
+              throw new OrderRuleError(409, "Room has no in-house stay");
+            }
+            stayId = stay.id;
           }
 
           if (body.data.tableId) {
@@ -371,11 +418,13 @@ export async function registerOrderRoutes(
               outletId: user.outletId,
               zoneId: zone.id,
               tableId: body.data.tableId,
+              roomId: body.data.roomId,
+              stayId,
               openedByUserId: user.id,
               orderNumber: await nextOrderNumber(tx, user.outletId),
               status: "open",
             },
-            include: { items: true },
+            include: { items: true, room: { select: { number: true } } },
           });
 
           await writeOutbox(tx, user.outletId, "order.created", {
@@ -738,11 +787,18 @@ export async function registerOrderRoutes(
           const table = current.tableId
             ? await tx.table.findUnique({ where: { id: current.tableId } })
             : null;
+          const room = current.roomId
+            ? await tx.room.findUnique({ where: { id: current.roomId } })
+            : null;
           await enqueueKotJobs(tx, {
             outletId: user.outletId,
             orderId: current.id,
             orderNumber: current.orderNumber,
-            tableOrToken: table ? `Table ${table.name}` : `Token ${current.orderNumber}`,
+            tableOrToken: room
+              ? `Room ${room.number}`
+              : table
+                ? `Table ${table.name}`
+                : `Token ${current.orderNumber}`,
             staffName: user.name,
             zoneCode: zone.code,
             items: unsent.map((item) => ({
@@ -787,11 +843,28 @@ export async function registerOrderRoutes(
       try {
         const order = await deps.prisma.$transaction(async (tx) => {
           const current = await loadOrder(tx, user.outletId, params.data.id);
+          if (current.stayId && current.status === "served") {
+            return current;
+          }
           assertTransition(current.status, "served");
           await tx.order.update({
             where: { id: current.id },
             data: { status: "served" },
           });
+          if (current.stayId) {
+            const stay = await tx.stay.findFirst({
+              where: { id: current.stayId, outletId: user.outletId },
+            });
+            if (!stay) {
+              throw new OrderRuleError(404, "Stay not found");
+            }
+            const served = await loadOrder(tx, user.outletId, current.id);
+            await postRoomServiceOrder(tx, stay, served);
+            await writeOutbox(tx, user.outletId, "stay.folio_posted", {
+              stayId: stay.id,
+              orderId: current.id,
+            });
+          }
           await writeOutbox(tx, user.outletId, "order.served", {
             orderId: current.id,
           });

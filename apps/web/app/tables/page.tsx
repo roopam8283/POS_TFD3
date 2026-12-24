@@ -7,6 +7,7 @@ import {
   canTakePayment,
   createOrder,
   fetchMe,
+  fetchRooms,
   fetchTables,
   fetchFailedPrintCount,
   fetchZones,
@@ -14,6 +15,7 @@ import {
   logout,
   type AuthUser,
   type FloorTable,
+  type RoomView,
   type Zone,
 } from "../../lib/api";
 import { clearSessionToken, getSessionToken } from "../../lib/session";
@@ -24,6 +26,7 @@ export default function TablesPage() {
   const [zones, setZones] = useState<Zone[]>([]);
   const [zoneId, setZoneId] = useState("");
   const [tables, setTables] = useState<FloorTable[]>([]);
+  const [rooms, setRooms] = useState<RoomView[]>([]);
   const [error, setError] = useState("");
   const [failedPrints, setFailedPrints] = useState(0);
 
@@ -61,8 +64,16 @@ export default function TablesPage() {
         return;
       }
       try {
-        const result = await fetchTables(zoneId);
-        setTables(result.tables);
+        const zone = zones.find((row) => row.id === zoneId);
+        if (zone?.code === "rooms") {
+          const result = await fetchRooms();
+          setRooms(result.rooms.filter((room) => room.status === "occupied"));
+          setTables([]);
+        } else {
+          const result = await fetchTables(zoneId);
+          setTables(result.tables);
+          setRooms([]);
+        }
         setError("");
       } catch (loadError) {
         setError(
@@ -72,7 +83,7 @@ export default function TablesPage() {
     }
 
     void loadTables();
-  }, [zoneId]);
+  }, [zoneId, zones]);
 
   async function openTable(table: FloorTable): Promise<void> {
     try {
@@ -176,6 +187,37 @@ export default function TablesPage() {
         <p className="mb-4 text-lg text-stone-600">{selectedZone.name}</p>
       ) : null}
 
+      {selectedZone?.code === "rooms" ? (
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          {rooms.map((room) => (
+            <button
+              key={room.id}
+              type="button"
+              className="min-h-28 rounded-lg bg-amber-200 p-4 text-left shadow"
+              onClick={() => {
+                void (async () => {
+                  try {
+                    const created = await createOrder({
+                      zoneId,
+                      roomId: room.id,
+                    });
+                    router.push(`/orders/${created.order.id}`);
+                  } catch (openError) {
+                    setError(
+                      openError instanceof Error
+                        ? openError.message
+                        : "Could not open room order",
+                    );
+                  }
+                })();
+              }}
+            >
+              <span className="block text-2xl font-semibold">{room.number}</span>
+              <span className="text-lg">{room.guestName ?? "Occupied"}</span>
+            </button>
+          ))}
+        </div>
+      ) : (
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         {tables.map((table) => (
           <button
@@ -195,6 +237,7 @@ export default function TablesPage() {
           </button>
         ))}
       </div>
+      )}
     </main>
   );
 }

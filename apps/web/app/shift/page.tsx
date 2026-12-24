@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
-  canTakePayment,
+  canTakeStayPayment,
   closeShift,
   fetchCurrentShift,
   fetchMe,
@@ -33,7 +33,7 @@ export default function ShiftPage() {
       }
       try {
         const me = await fetchMe();
-        if (!canTakePayment(me.user.role)) {
+        if (!canTakeStayPayment(me.user.role)) {
           router.replace("/tables");
           return;
         }
@@ -53,7 +53,7 @@ export default function ShiftPage() {
         <button
           type="button"
           className="min-h-14 rounded-lg bg-white px-5 text-lg shadow"
-          onClick={() => router.push("/tables")}
+          onClick={() => router.push("/rooms")}
         >
           Back
         </button>

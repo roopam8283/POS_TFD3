@@ -164,4 +164,15 @@ describe("shifts", () => {
     expect(shift.expectedCashPaise).toBe(10000 + bill.totalPaise - 100);
     expect(shift.differencePaise).toBe(0);
   });
+
+  it("lets front desk open a shift with an opening cash count", async () => {
+    const desk = await login("front_desk", "1006");
+    const opened = await app.inject({
+      method: "POST",
+      url: "/shifts/open",
+      headers: { authorization: `Bearer ${desk}` },
+      payload: { openingCashPaise: 20000 },
+    });
+    expect(opened.statusCode).toBe(201);
+  });
 });

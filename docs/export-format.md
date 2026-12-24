@@ -2,7 +2,7 @@
 
 Exports are zip files built with the system `zip` command. Money is integer paise. Timestamps are UTC ISO-8601. The date range is inclusive of both calendar dates in `Asia/Kolkata`.
 
-There is no guest table in this step, and no shift or day-end tables, so those files are not written.
+There is no separate guest identity table. Stay exports store ID type and last four digits only. Shift and day-end tables are not written.
 
 ## manifest.json
 
@@ -47,6 +47,18 @@ Bookings are included when `starts_at` falls in the date range.
 
 Booking payments are included when `paid_at` falls in the date range.
 
+### stays.csv
+
+`id`, `guest_name`, `guest_phone`, `id_type`, `id_last_four`, `room_number`, `guest_count`, `checked_in_at`, `expected_check_out_date`, `checked_out_at`, `tariff_paise`, `tax_rate_bps`, `status`, `created_at`
+
+Stays are included when `checked_in_at` falls in the date range. Full ID numbers are never exported.
+
+### folios.csv
+
+`id`, `stay_id`, `kind`, `description`, `quantity`, `unit_price_paise`, `tax_rate_bps`, `removed`, `created_at`
+
+Folio lines are included when `created_at` falls in the date range.
+
 ## JSON
 
-The same records as a JSON array in `sales.json`, `payments.json`, `refunds.json`, `menu_items.json`, `bookings.json`, or `booking_payments.json`. `tax_breakup` stays an object.
+The same records as a JSON array in `sales.json`, `payments.json`, `refunds.json`, `menu_items.json`, `bookings.json`, `booking_payments.json`, `stays.json`, or `folios.json`. `tax_breakup` stays an object.

@@ -107,7 +107,10 @@ export default function OrderPage() {
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
           <h1 className="text-3xl font-semibold">Order {order.orderNumber}</h1>
-          <p className="text-lg text-stone-600">{order.status}</p>
+          <p className="text-lg text-stone-600">
+            {order.status}
+            {order.roomNumber ? ` · Room ${order.roomNumber}` : ""}
+          </p>
         </div>
         <button
           type="button"
@@ -308,6 +311,11 @@ export default function OrderPage() {
             >
               Split selected
             </button>
+            {order.stayId ? (
+              <p className="col-span-2 text-lg text-stone-600">
+                Room service posts to the stay folio when served.
+              </p>
+            ) : (
             <button
               type="button"
               className="min-h-14 rounded-lg bg-emerald-800 text-lg text-white"
@@ -320,6 +328,7 @@ export default function OrderPage() {
             >
               Generate bill
             </button>
+            )}
           </div>
 
           {order.tableId ? (

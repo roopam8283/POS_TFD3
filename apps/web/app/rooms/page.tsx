@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
+  checkInStay,
   fetchMe,
   fetchRooms,
   isManagerRole,
@@ -10,7 +11,25 @@ import {
   setRoomStatus,
   type RoomView,
 } from "../../lib/api";
+import { paiseToRupees, rupeesToPaise } from "../../lib/money";
 import { clearSessionToken, getSessionToken } from "../../lib/session";
+
+function tomorrowLabel(): string {
+  const now = new Date();
+  const kolkata = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+  const start = new Date(`${kolkata}T00:00:00+05:30`);
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(start.getTime() + 24 * 60 * 60 * 1000));
+}
 
 export default function FrontDeskRoomsPage() {
   const router = useRouter();
@@ -18,6 +37,14 @@ export default function FrontDeskRoomsPage() {
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
   const [isManager, setIsManager] = useState(false);
+  const [checkInRoom, setCheckInRoom] = useState<RoomView | null>(null);
+  const [guestName, setGuestName] = useState("");
+  const [guestPhone, setGuestPhone] = useState("");
+  const [idType, setIdType] = useState("aadhaar");
+  const [idLastFour, setIdLastFour] = useState("");
+  const [guestCount, setGuestCount] = useState("1");
+  const [expectedCheckOutDate, setExpectedCheckOutDate] = useState(tomorrowLabel());
+  const [tariffRupees, setTariffRupees] = useState("");
 
   async function loadRooms(): Promise<void> {
     const result = await fetchRooms();
@@ -32,7 +59,7 @@ export default function FrontDeskRoomsPage() {
       }
       try {
         const me = await fetchMe();
-        if (me.user.role !== "front_desk" && !isManagerRole(me.user.role)) {
+        if (me.user.role !== "front_desk" && !isManagerRole(me.user.role) && me.user.role !== "cashier") {
           router.replace("/menu");
           return;
         }
@@ -84,8 +111,22 @@ export default function FrontDeskRoomsPage() {
   return (
     <main className="min-h-screen bg-stone-100 p-6">
       <div className="mb-6 flex items-center justify-between gap-4">
-        <h1 className="text-3xl font-semibold">Rooms</h1>
-        <div className="flex gap-3">
+        <h1 className="text-3xl font-semibold">Room board</h1>
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
+            onClick={() => router.push("/shift")}
+          >
+            Shift
+          </button>
+          <button
+            type="button"
+            className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
+            onClick={() => router.push("/bookings")}
+          >
+            Bookings
+          </button>
           {isManager ? (
             <button
               type="button"
@@ -112,19 +153,48 @@ export default function FrontDeskRoomsPage() {
           key={room.id}
           className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-white p-4 shadow"
         >
-          <p className="text-lg">
-            {room.number} · {room.roomTypeName} · {room.status.replace("_", " ")}
-          </p>
-          <div className="flex gap-2">
+          <div>
+            <p className="text-lg">
+              {room.number} · {room.roomTypeName} · {room.status.replace("_", " ")}
+            </p>
+            {room.guestName ? (
+              <p className="text-stone-600">
+                {room.guestName} · checkout {room.expectedCheckOutDate}
+              </p>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap gap-2">
             {room.status === "vacant" ? (
+              <>
+                <button
+                  type="button"
+                  className="min-h-12 rounded-lg bg-stone-900 px-4 text-white"
+                  onClick={() => {
+                    setCheckInRoom(room);
+                    setTariffRupees(paiseToRupees(room.tariffPaise));
+                    setExpectedCheckOutDate(tomorrowLabel());
+                  }}
+                >
+                  Check in
+                </button>
+                <button
+                  type="button"
+                  className="min-h-12 rounded-lg bg-white px-4 shadow"
+                  onClick={() => {
+                    void changeStatus(room, "cleaning");
+                  }}
+                >
+                  Mark cleaning
+                </button>
+              </>
+            ) : null}
+            {room.status === "occupied" && room.stayId ? (
               <button
                 type="button"
                 className="min-h-12 rounded-lg bg-stone-900 px-4 text-white"
-                onClick={() => {
-                  void changeStatus(room, "cleaning");
-                }}
+                onClick={() => router.push(`/stays/${room.stayId}`)}
               >
-                Mark cleaning
+                Open folio
               </button>
             ) : null}
             {room.status === "cleaning" ? (
@@ -141,6 +211,66 @@ export default function FrontDeskRoomsPage() {
           </div>
         </div>
       ))}
+
+      {checkInRoom ? (
+        <div className="fixed inset-0 flex items-center justify-center overflow-y-auto bg-black/40 p-4">
+          <div className="my-4 w-full max-w-lg rounded-lg bg-white p-5 shadow">
+            <h2 className="mb-4 text-2xl font-semibold">
+              Check in room {checkInRoom.number}
+            </h2>
+            <input className="mb-2 min-h-12 w-full rounded-lg border px-3" placeholder="Guest name" value={guestName} onChange={(e) => setGuestName(e.target.value)} />
+            <input className="mb-2 min-h-12 w-full rounded-lg border px-3" placeholder="Phone" value={guestPhone} onChange={(e) => setGuestPhone(e.target.value)} />
+            <input className="mb-2 min-h-12 w-full rounded-lg border px-3" placeholder="ID type" value={idType} onChange={(e) => setIdType(e.target.value)} />
+            <input className="mb-2 min-h-12 w-full rounded-lg border px-3" placeholder="Last four ID digits" value={idLastFour} onChange={(e) => setIdLastFour(e.target.value)} maxLength={4} />
+            <input className="mb-2 min-h-12 w-full rounded-lg border px-3" placeholder="Guests" value={guestCount} onChange={(e) => setGuestCount(e.target.value)} />
+            <input className="mb-2 min-h-12 w-full rounded-lg border px-3" placeholder="Expected checkout YYYY-MM-DD" value={expectedCheckOutDate} onChange={(e) => setExpectedCheckOutDate(e.target.value)} />
+            <input className="mb-4 min-h-12 w-full rounded-lg border px-3" placeholder="Tariff Rs" value={tariffRupees} onChange={(e) => setTariffRupees(e.target.value)} />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                className="min-h-12 flex-1 rounded-lg bg-stone-900 text-white"
+                onClick={() => {
+                  void (async () => {
+                    try {
+                      const tariffPaise = rupeesToPaise(tariffRupees);
+                      if (tariffPaise === null) {
+                        throw new Error("Enter a tariff");
+                      }
+                      const result = await checkInStay({
+                        roomId: checkInRoom.id,
+                        guestName,
+                        guestPhone,
+                        idType,
+                        idLastFour,
+                        guestCount: Number(guestCount),
+                        expectedCheckOutDate,
+                        tariffPaise,
+                      });
+                      setCheckInRoom(null);
+                      router.push(`/stays/${result.stay.id}`);
+                    } catch (checkInError) {
+                      setError(
+                        checkInError instanceof Error
+                          ? checkInError.message
+                          : "Check-in failed",
+                      );
+                    }
+                  })();
+                }}
+              >
+                Save check-in
+              </button>
+              <button
+                type="button"
+                className="min-h-12 rounded-lg bg-white px-4 shadow"
+                onClick={() => setCheckInRoom(null)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </main>
   );
 }

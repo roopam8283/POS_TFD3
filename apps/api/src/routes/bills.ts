@@ -234,6 +234,12 @@ export async function registerBillRoutes(
           if (order.items.length === 0) {
             throw new OrderRuleError(409, "Cannot bill an empty order");
           }
+          if (order.stayId) {
+            throw new OrderRuleError(
+              409,
+              "Room service settles on the stay folio",
+            );
+          }
           if (!canGenerateBill(order.status, order.zone.code)) {
             throw new OrderRuleError(409, "Order cannot be billed yet");
           }

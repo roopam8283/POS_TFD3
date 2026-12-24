@@ -24,7 +24,7 @@ function homeForRole(role: string): string {
     return "/tables";
   }
   if (role === "front_desk") {
-    return "/bookings";
+    return "/rooms";
   }
   return "/menu";
 }

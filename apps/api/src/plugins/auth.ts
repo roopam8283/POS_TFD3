@@ -113,6 +113,18 @@ export function requireCashier(user: AuthUser | null): boolean {
   );
 }
 
+export function requireStayStaff(user: AuthUser | null): boolean {
+  return requireBookingStaff(user);
+}
+
+export function requireStayPayment(user: AuthUser | null): boolean {
+  return requireStayStaff(user);
+}
+
+export function requireShiftUser(user: AuthUser | null): boolean {
+  return requireCashier(user) || user?.role === "front_desk";
+}
+
 export function requireKotSender(user: AuthUser | null): boolean {
   return requireOrderTaker(user) || user?.role === "kitchen";
 }

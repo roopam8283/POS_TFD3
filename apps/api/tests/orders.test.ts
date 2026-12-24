@@ -266,10 +266,10 @@ describe("orders", () => {
     });
 
     const zone = await prisma.zone.findFirstOrThrow({
-      where: { code: "rooms" },
+      where: { code: "ground_dining" },
     });
     const table = await prisma.table.findFirstOrThrow({
-      where: { name: "201" },
+      where: { name: "T4" },
     });
     const created = await app.inject({
       method: "POST",
@@ -529,5 +529,56 @@ describe("orders", () => {
       where: { action: "order_void", entityId: orderId },
     });
     expect(audit).toBeNull();
+  });
+
+  it("opens room service against an occupied room and refuses a vacant room", async () => {
+    const waiter = await login("waiter", "1004");
+    const desk = await login("front_desk", "1006");
+    const zone = await prisma.zone.findFirstOrThrow({ where: { code: "rooms" } });
+    const room = await prisma.room.findFirstOrThrow({ where: { number: "201" } });
+    await prisma.stay.updateMany({
+      where: { roomId: room.id, status: "in_house" },
+      data: { status: "checked_out", folioLocked: true },
+    });
+    await prisma.room.update({
+      where: { id: room.id },
+      data: { status: "vacant" },
+    });
+
+    const vacant = await app.inject({
+      method: "POST",
+      url: "/orders",
+      headers: { authorization: `Bearer ${waiter}` },
+      payload: { zoneId: zone.id, roomId: room.id },
+    });
+    expect(vacant.statusCode).toBe(409);
+
+    const checkIn = await app.inject({
+      method: "POST",
+      url: "/stays",
+      headers: { authorization: `Bearer ${desk}` },
+      payload: {
+        roomId: room.id,
+        guestName: "Room Service Guest",
+        guestPhone: "8888888888",
+        idType: "passport",
+        idLastFour: "2222",
+        guestCount: 1,
+        expectedCheckOutDate: "2026-12-26",
+        tariffPaise: room.tariffPaise,
+      },
+    });
+    expect(checkIn.statusCode).toBe(201);
+
+    const created = await app.inject({
+      method: "POST",
+      url: "/orders",
+      headers: { authorization: `Bearer ${waiter}` },
+      payload: { zoneId: zone.id, roomId: room.id },
+    });
+    expect(created.statusCode).toBe(201);
+    expect(
+      (created.json() as { order: { roomId: string | null } }).order.roomId,
+    ).toBe(room.id);
   });
 });

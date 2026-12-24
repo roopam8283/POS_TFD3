@@ -20,6 +20,8 @@ const TYPES = [
   "menu_items",
   "bookings",
   "booking_payments",
+  "stays",
+  "folios",
 ];
 
 export default function ExportsPage() {

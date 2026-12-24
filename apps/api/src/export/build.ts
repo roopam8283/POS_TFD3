@@ -6,7 +6,7 @@ import path from "node:path";
 import type { PrismaClient } from "@pos/db";
 import { iso, kolkataRange } from "./dates.js";
 
-export const SCHEMA_VERSION = "20261222001500_backup_runs_and_exports";
+export const SCHEMA_VERSION = "20261224060000_room_stays_and_folios";
 export const SOFTWARE_VERSION = "0.0.1";
 
 export const DATA_TYPES = [
@@ -16,6 +16,8 @@ export const DATA_TYPES = [
   "menu_items",
   "bookings",
   "booking_payments",
+  "stays",
+  "folios",
 ] as const;
 export type DataType = (typeof DATA_TYPES)[number];
 
@@ -83,6 +85,33 @@ const CSV_COLUMNS: Record<DataType, string[]> = {
     "paid_at",
     "created_at",
   ],
+  stays: [
+    "id",
+    "guest_name",
+    "guest_phone",
+    "id_type",
+    "id_last_four",
+    "room_number",
+    "guest_count",
+    "checked_in_at",
+    "expected_check_out_date",
+    "checked_out_at",
+    "tariff_paise",
+    "tax_rate_bps",
+    "status",
+    "created_at",
+  ],
+  folios: [
+    "id",
+    "stay_id",
+    "kind",
+    "description",
+    "quantity",
+    "unit_price_paise",
+    "tax_rate_bps",
+    "removed",
+    "created_at",
+  ],
 };
 
 function csvCell(value: unknown): string {
@@ -122,6 +151,8 @@ export async function collectExport(
     menu_items: [] as unknown[],
     bookings: [] as unknown[],
     booking_payments: [] as unknown[],
+    stays: [] as unknown[],
+    folios: [] as unknown[],
   };
 
   if (types.includes("sales")) {
@@ -238,6 +269,49 @@ export async function collectExport(
       notes: payment.notes,
       paid_at: iso(payment.paidAt),
       created_at: iso(payment.createdAt),
+    }));
+  }
+  if (types.includes("stays")) {
+    const stays = await prisma.stay.findMany({
+      where: {
+        outletId,
+        checkedInAt: { gte: range.gte, lt: range.lt },
+      },
+      include: { room: true },
+      orderBy: { checkedInAt: "asc" },
+    });
+    result.stays = stays.map((stay) => ({
+      id: stay.id,
+      guest_name: stay.guestName,
+      guest_phone: stay.guestPhone,
+      id_type: stay.idType,
+      id_last_four: stay.idLastFour,
+      room_number: stay.room.number,
+      guest_count: stay.guestCount,
+      checked_in_at: iso(stay.checkedInAt),
+      expected_check_out_date: stay.expectedCheckOutDate,
+      checked_out_at: stay.checkedOutAt ? iso(stay.checkedOutAt) : "",
+      tariff_paise: stay.tariffPaise,
+      tax_rate_bps: stay.taxRateBps,
+      status: stay.status,
+      created_at: iso(stay.createdAt),
+    }));
+  }
+  if (types.includes("folios")) {
+    const lines = await prisma.folioLine.findMany({
+      where,
+      orderBy: { createdAt: "asc" },
+    });
+    result.folios = lines.map((line) => ({
+      id: line.id,
+      stay_id: line.stayId,
+      kind: line.kind,
+      description: line.description,
+      quantity: line.quantity,
+      unit_price_paise: line.unitPricePaise,
+      tax_rate_bps: line.taxRateBps,
+      removed: line.removed,
+      created_at: iso(line.createdAt),
     }));
   }
   return result;

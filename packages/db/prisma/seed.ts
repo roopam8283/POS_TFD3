@@ -109,6 +109,22 @@ const MENU_ITEMS = [
     kitchenStation: "banquet_prep",
     zones: ["banquet"],
   },
+  {
+    name: "Room night",
+    category: "Banquet",
+    pricePaise: 0,
+    taxRateBps: 1200,
+    kitchenStation: "main_kitchen",
+    zones: ["rooms"],
+  },
+  {
+    name: "Room extra",
+    category: "Banquet",
+    pricePaise: 0,
+    taxRateBps: 1800,
+    kitchenStation: "main_kitchen",
+    zones: ["rooms"],
+  },
 ];
 
 /** Load the sample outlet data. Safe to run more than once. */

@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import type { AppDeps, AuthUser } from "../types.js";
-import { requireCashier } from "../plugins/auth.js";
+import { requireShiftUser } from "../plugins/auth.js";
 import { expectedCashPaise } from "../shifts/cash.js";
 import { assertDayOpen } from "../day-end/closed.js";
 import { OrderRuleError } from "../orders/state.js";
@@ -20,7 +20,7 @@ async function requireShiftRole(
   user: AuthUser | null,
   reply: FastifyReply,
 ): Promise<AuthUser | null> {
-  if (!requireCashier(user) || !user) {
+  if (!requireShiftUser(user) || !user) {
     await reply.code(403).send({ error: "Forbidden" });
     return null;
   }

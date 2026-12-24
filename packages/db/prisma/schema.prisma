@@ -91,6 +91,18 @@ enum BookingStatus {
   cancelled
 }
 
+enum StayStatus {
+  in_house
+  checked_out
+}
+
+enum FolioLineKind {
+  room_night
+  room_service
+  extra
+  discount
+}
+
 model Outlet {
   id                 String   @id @default(uuid()) @db.Uuid
   name               String
@@ -113,6 +125,11 @@ model Outlet {
   tables         Table[]
   roomTypes      RoomType[]
   rooms          Room[]
+  stays          Stay[]
+  folioLines     FolioLine[]
+  stayPayments   StayPayment[]
+  stayRefunds    StayRefund[]
+  stayCreditNotes StayCreditNote[]
   bookings       Booking[]
   bookingNotes   BookingNote[]
   bookingPayments BookingPayment[]
@@ -180,6 +197,12 @@ model User {
   bookingPayments BookingPayment[]
   bookingRefunds BookingRefund[]
   approvedBookingRefunds BookingRefund[] @relation("BookingRefundApprover")
+  createdStays   Stay[] @relation("StayCreatedBy")
+  stayPayments   StayPayment[]
+  stayRefunds    StayRefund[]
+  approvedStayRefunds StayRefund[] @relation("StayRefundApprover")
+  stayCreditNotes StayCreditNote[]
+  approvedStayCreditNotes StayCreditNote[] @relation("StayCreditNoteApprover")
 
   @@unique([outletId, staffCode])
   @@index([outletId])
@@ -236,6 +259,7 @@ model MenuItem {
   outlet     Outlet         @relation(fields: [outletId], references: [id])
   category   MenuCategory   @relation(fields: [categoryId], references: [id])
   orderItems OrderItem[]
+  folioLines FolioLine[]
   zones      MenuItemZone[]
 
   @@unique([outletId, name])
@@ -313,6 +337,8 @@ model Room {
 
   outlet   Outlet   @relation(fields: [outletId], references: [id])
   roomType RoomType @relation(fields: [roomTypeId], references: [id])
+  stays    Stay[]
+  orders   Order[]
 
   @@unique([outletId, number])
   @@index([outletId])
@@ -325,6 +351,9 @@ model Order {
   outletId        String      @map("outlet_id") @db.Uuid
   zoneId          String      @map("zone_id") @db.Uuid
   tableId         String?     @map("table_id") @db.Uuid
+  roomId          String?     @map("room_id") @db.Uuid
+  stayId          String?     @map("stay_id") @db.Uuid
+  postedToFolioAt DateTime?   @map("posted_to_folio_at")
   openedByUserId  String      @map("opened_by_user_id") @db.Uuid
   orderNumber     String      @map("order_number")
   status          OrderStatus @default(open)
@@ -338,12 +367,16 @@ model Order {
   outlet       Outlet      @relation(fields: [outletId], references: [id])
   zone         Zone        @relation(fields: [zoneId], references: [id])
   table        Table?      @relation(fields: [tableId], references: [id])
+  room         Room?       @relation(fields: [roomId], references: [id])
+  stay         Stay?       @relation("StayRoomServiceOrders", fields: [stayId], references: [id])
   openedByUser User        @relation(fields: [openedByUserId], references: [id])
   items        OrderItem[]
   kots         Kot[]
   bill         Bill?
   payments     Payment[]
   booking      Booking?
+  folioLines   FolioLine[]
+  checkoutStay Stay?       @relation("StayCheckoutOrder")
 
   @@unique([outletId, orderNumber])
   @@index([outletId])
@@ -370,6 +403,7 @@ model OrderItem {
   order    Order    @relation(fields: [orderId], references: [id])
   menuItem MenuItem @relation(fields: [menuItemId], references: [id])
   kot      Kot?     @relation(fields: [kotId], references: [id])
+  folioLines FolioLine[]
 
   @@index([outletId])
   @@index([orderId])
@@ -417,6 +451,7 @@ model Bill {
   payments Payment[]
   refunds  Refund[]
   booking  Booking?
+  stay     Stay?
 
   @@unique([outletId, billNumber])
   @@index([outletId])
@@ -508,6 +543,8 @@ model Shift {
   refunds  Refund[]
   bookingPayments BookingPayment[]
   bookingRefunds  BookingRefund[]
+  stayPayments    StayPayment[]
+  stayRefunds     StayRefund[]
 
   @@index([outletId])
   @@index([cashierUserId])
@@ -754,4 +791,143 @@ model BookingRefund {
   @@index([outletId])
   @@index([bookingId])
   @@map("booking_refunds")
+}
+
+model Stay {
+  id                    String     @id @default(uuid()) @db.Uuid
+  outletId              String     @map("outlet_id") @db.Uuid
+  roomId                String     @map("room_id") @db.Uuid
+  createdByUserId       String     @map("created_by_user_id") @db.Uuid
+  guestName             String     @map("guest_name")
+  guestPhone            String     @map("guest_phone")
+  idType                String     @map("id_type")
+  idLastFour            String     @map("id_last_four")
+  guestCount            Int        @map("guest_count")
+  checkedInAt           DateTime   @map("checked_in_at")
+  expectedCheckOutDate  String     @map("expected_check_out_date")
+  checkedOutAt          DateTime?  @map("checked_out_at")
+  tariffPaise           Int        @map("tariff_paise")
+  taxRateBps            Int        @map("tax_rate_bps")
+  status                StayStatus @default(in_house)
+  folioLocked           Boolean    @default(false) @map("folio_locked")
+  discountType          DiscountType? @map("discount_type")
+  discountValue         Int        @default(0) @map("discount_value")
+  discountReason        String?    @map("discount_reason")
+  checkoutOrderId       String?    @unique @map("checkout_order_id") @db.Uuid
+  billId                String?    @unique @map("bill_id") @db.Uuid
+  createdAt             DateTime   @default(now()) @map("created_at")
+  updatedAt             DateTime   @updatedAt @map("updated_at")
+
+  outlet         Outlet           @relation(fields: [outletId], references: [id])
+  room           Room             @relation(fields: [roomId], references: [id])
+  createdBy      User             @relation("StayCreatedBy", fields: [createdByUserId], references: [id])
+  checkoutOrder  Order?           @relation("StayCheckoutOrder", fields: [checkoutOrderId], references: [id])
+  bill           Bill?            @relation(fields: [billId], references: [id])
+  lines          FolioLine[]
+  payments       StayPayment[]
+  refunds        StayRefund[]
+  creditNotes    StayCreditNote[]
+  roomServiceOrders Order[]       @relation("StayRoomServiceOrders")
+
+  @@index([outletId])
+  @@index([roomId])
+  @@index([checkedInAt])
+  @@map("stays")
+}
+
+model FolioLine {
+  id             String        @id @default(uuid()) @db.Uuid
+  outletId       String        @map("outlet_id") @db.Uuid
+  stayId         String        @map("stay_id") @db.Uuid
+  kind           FolioLineKind
+  description    String
+  quantity       Int
+  unitPricePaise Int           @map("unit_price_paise")
+  taxRateBps     Int           @map("tax_rate_bps")
+  nightDate      String?       @map("night_date")
+  orderId        String?       @map("order_id") @db.Uuid
+  orderItemId    String?       @unique @map("order_item_id") @db.Uuid
+  menuItemId     String?       @map("menu_item_id") @db.Uuid
+  removed        Boolean       @default(false)
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  outlet    Outlet     @relation(fields: [outletId], references: [id])
+  stay      Stay       @relation(fields: [stayId], references: [id])
+  order     Order?     @relation(fields: [orderId], references: [id])
+  orderItem OrderItem? @relation(fields: [orderItemId], references: [id])
+  menuItem  MenuItem?  @relation(fields: [menuItemId], references: [id])
+
+  @@index([outletId])
+  @@index([stayId])
+  @@map("folio_lines")
+}
+
+model StayPayment {
+  id              String        @id @default(uuid()) @db.Uuid
+  outletId        String        @map("outlet_id") @db.Uuid
+  stayId          String        @map("stay_id") @db.Uuid
+  shiftId         String        @map("shift_id") @db.Uuid
+  createdByUserId String        @map("created_by_user_id") @db.Uuid
+  amountPaise     Int           @map("amount_paise")
+  method          PaymentMethod
+  reference       String?
+  paidAt          DateTime      @map("paid_at")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  outlet    Outlet @relation(fields: [outletId], references: [id])
+  stay      Stay   @relation(fields: [stayId], references: [id])
+  shift     Shift  @relation(fields: [shiftId], references: [id])
+  createdBy User   @relation(fields: [createdByUserId], references: [id])
+
+  @@index([outletId])
+  @@index([stayId])
+  @@index([shiftId])
+  @@map("stay_payments")
+}
+
+model StayRefund {
+  id               String        @id @default(uuid()) @db.Uuid
+  outletId         String        @map("outlet_id") @db.Uuid
+  stayId           String        @map("stay_id") @db.Uuid
+  shiftId          String        @map("shift_id") @db.Uuid
+  createdByUserId  String        @map("created_by_user_id") @db.Uuid
+  approvedByUserId String        @map("approved_by_user_id") @db.Uuid
+  amountPaise      Int           @map("amount_paise")
+  method           PaymentMethod
+  reason           String
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  outlet     Outlet @relation(fields: [outletId], references: [id])
+  stay       Stay   @relation(fields: [stayId], references: [id])
+  shift      Shift  @relation(fields: [shiftId], references: [id])
+  createdBy  User   @relation(fields: [createdByUserId], references: [id])
+  approvedBy User   @relation("StayRefundApprover", fields: [approvedByUserId], references: [id])
+
+  @@index([outletId])
+  @@index([stayId])
+  @@map("stay_refunds")
+}
+
+model StayCreditNote {
+  id               String   @id @default(uuid()) @db.Uuid
+  outletId         String   @map("outlet_id") @db.Uuid
+  stayId           String   @map("stay_id") @db.Uuid
+  createdByUserId  String   @map("created_by_user_id") @db.Uuid
+  approvedByUserId String   @map("approved_by_user_id") @db.Uuid
+  amountPaise      Int      @map("amount_paise")
+  reason           String
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  outlet     Outlet @relation(fields: [outletId], references: [id])
+  stay       Stay   @relation(fields: [stayId], references: [id])
+  createdBy  User   @relation(fields: [createdByUserId], references: [id])
+  approvedBy User   @relation("StayCreditNoteApprover", fields: [approvedByUserId], references: [id])
+
+  @@index([outletId])
+  @@index([stayId])
+  @@map("stay_credit_notes")
 }
