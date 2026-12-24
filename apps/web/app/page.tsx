@@ -20,6 +20,9 @@ function homeForRole(role: string): string {
   if (role === "waiter" || role === "cashier") {
     return "/tables";
   }
+  if (role === "front_desk") {
+    return "/rooms";
+  }
   return "/menu";
 }
 

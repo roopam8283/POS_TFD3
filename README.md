@@ -53,7 +53,7 @@ Create a new migration during development:
 npm run db:migrate:dev
 ```
 
-Seed one outlet, four zones, sample tables, sample menu items, and one user per role. Safe to run twice:
+Seed one outlet, four zones, sample tables, sample rooms, sample menu items, and one user per role. Safe to run twice:
 
 ```bash
 npm run seed
@@ -75,6 +75,10 @@ Login with `POST /auth/login` and JSON `{ "userId": "<staff id>", "pin": "1003" 
 
 Logged-in reads: `GET /menu?zoneId=<zone id>`, `GET /zones`, `GET /tables`. Manager writes: `GET /manager/menu`, `POST/PATCH /manager/items`, `POST /manager/items/:id/deactivate`, `POST/PATCH /manager/categories`, `POST /manager/categories/:id/deactivate`, `POST /manager/categories/:id/reactivate`. Category names must be unique per outlet. Deactivating a category hides it and its items from new orders and does not delete data.
 
+Tables: managers use `GET/POST /manager/tables`, `POST /manager/tables/bulk`, `PATCH /manager/tables/:id`, and deactivate or reactivate. Bulk add takes `{ "zoneId", "prefix", "from", "to", "seats" }`, for example D1 to D20. Deactivated tables stay out of `GET /tables` and cannot take new orders. A table with an open order cannot be deactivated.
+
+Rooms: managers use `GET/POST/PATCH /manager/room-types` and `GET/POST/PATCH /manager/rooms`. Tax is stored per room type and copied onto rooms of that type. Front desk reads `GET /rooms` and can `POST /rooms/:id/status` only between vacant and cleaning.
+
 Owner staff: `GET /owner/staff`, `POST /owner/staff`, `POST /owner/staff/:id/pin`, `POST /owner/staff/:id/deactivate`, `POST /owner/staff/:id/reactivate`. These writes need the owner's own PIN as `{ "approverUserId": "<owner id>", "managerPin": "1001" }`. New PINs are 4 to 6 digits and cannot be repeated or sequential.
 
 Orders: `POST /orders`, `GET /orders/:id`, `POST /orders/:id/items`, `POST /orders/:id/send`, `POST /orders/:id/serve`, `POST /orders/:id/cancel`, plus transfer, merge, and split.
@@ -91,19 +95,20 @@ npm run dev:web
 
 Login page: [http://localhost:3000](http://localhost:3000)
 
-Tap a staff name and enter the PIN from the seed output. Managers and owners open menu management, including category create, rename, reorder, deactivate, reactivate, and moving items. Owners manage staff and PINs at [http://localhost:3000/manager/staff](http://localhost:3000/manager/staff). Waiters and cashiers open the table map. Stall orders use [http://localhost:3000/stall](http://localhost:3000/stall). Generate a bill from the order screen. Cashiers take payment on the bill screen after opening a shift at [http://localhost:3000/shift](http://localhost:3000/shift). Managers close the day at [http://localhost:3000/manager/day-end](http://localhost:3000/manager/day-end) and view the audit log at [http://localhost:3000/manager/audit](http://localhost:3000/manager/audit). The web app proxies `/api/*` to the local API on port 3001.
+Tap a staff name and enter the PIN from the seed output. Managers and owners open menu management, including category create, rename, reorder, deactivate, reactivate, and moving items. Managers set tables at [http://localhost:3000/manager/tables](http://localhost:3000/manager/tables) and rooms at [http://localhost:3000/manager/rooms](http://localhost:3000/manager/rooms). Front desk opens [http://localhost:3000/rooms](http://localhost:3000/rooms) to mark rooms vacant or cleaning. Owners manage staff and PINs at [http://localhost:3000/manager/staff](http://localhost:3000/manager/staff). Waiters and cashiers open the table map. Stall orders use [http://localhost:3000/stall](http://localhost:3000/stall). Generate a bill from the order screen. Cashiers take payment on the bill screen after opening a shift at [http://localhost:3000/shift](http://localhost:3000/shift). Managers close the day at [http://localhost:3000/manager/day-end](http://localhost:3000/manager/day-end) and view the audit log at [http://localhost:3000/manager/audit](http://localhost:3000/manager/audit). The web app proxies `/api/*` to the local API on port 3001.
 
 For LAN devices in development, `allowedDevOrigins` already allows `192.168.*.*`. Restart `npm run dev:web` after pulling that change, then open `http://<this-mac-lan-ip>:3000`.
 
-For LAN use of a production build, keep the API on `127.0.0.1` and serve the web app on all interfaces:
+For LAN use of a production build, build once, then start the API, web app, and worker in separate terminals:
 
 ```bash
 npm run build
-npm run start -w @pos/api
-npm run start:lan -w @pos/web
+npm run start:api
+npm run start:web
+npm run start:worker
 ```
 
-Then open `http://<this-mac-lan-ip>:3000` from the tablets. Do not bind the API to the LAN.
+`start:api` keeps the API on `127.0.0.1:3001`. `start:web` serves the web app on `0.0.0.0:3000`. `start:worker` runs print jobs and the backup schedule. Open `http://<this-mac-lan-ip>:3000` from the tablets. Tablets talk only to the web app, which proxies `/api` to the local API. Do not bind the API to the LAN.
 
 ## Backup and restore
 
@@ -164,4 +169,4 @@ Then queue a bill print from the bill screen, or send a KOT, and watch the worke
 npm test
 ```
 
-Tests use `TEST_DATABASE_URL`, apply migrations on a clean database, run the seed twice, call `GET /health`, and cover PIN login, owner staff and PIN resets, menu rules, menu categories, orders, billing, manager approvals, shifts, day-end close, KOT rendering, print retries, reprints, the cash drawer, encrypted backup restore, interrupted billing transactions, and exports.
+Tests use `TEST_DATABASE_URL`, apply migrations on a clean database, run the seed twice, call `GET /health`, and cover PIN login, owner staff and PIN resets, menu rules, menu categories, table and room master data, orders, billing, manager approvals, shifts, day-end close, KOT rendering, print retries, reprints, the cash drawer, encrypted backup restore, interrupted billing transactions, and exports.

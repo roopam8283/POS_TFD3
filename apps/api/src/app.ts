@@ -16,7 +16,9 @@ import { registerFloorRoutes } from "./routes/floor.js";
 import { registerMenuRoutes } from "./routes/menu.js";
 import { registerOrderRoutes } from "./routes/orders.js";
 import { registerPrintRoutes } from "./routes/print.js";
+import { registerRoomRoutes } from "./routes/rooms.js";
 import { registerShiftRoutes } from "./routes/shifts.js";
+import { registerTableRoutes } from "./routes/tables.js";
 import { registerUserRoutes } from "./routes/users.js";
 import type { AppDeps } from "./types.js";
 
@@ -166,6 +168,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerUserRoutes(app, deps);
   await registerMenuRoutes(app, deps);
   await registerFloorRoutes(app, deps);
+  await registerTableRoutes(app, deps);
+  await registerRoomRoutes(app, deps);
   await registerOrderRoutes(app, deps);
   await registerBillRoutes(app, deps);
   await registerPrintRoutes(app, deps);

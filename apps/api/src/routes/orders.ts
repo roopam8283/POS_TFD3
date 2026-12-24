@@ -357,6 +357,9 @@ export async function registerOrderRoutes(
             if (!table) {
               throw new OrderRuleError(404, "Table not found");
             }
+            if (!table.isActive) {
+              throw new OrderRuleError(409, "Table is inactive");
+            }
             if (await tableIsOccupied(tx, table.id)) {
               throw new OrderRuleError(409, "Table is occupied");
             }
@@ -939,6 +942,9 @@ export async function registerOrderRoutes(
           });
           if (!table) {
             throw new OrderRuleError(404, "Table not found");
+          }
+          if (!table.isActive) {
+            throw new OrderRuleError(409, "Table is inactive");
           }
           if (await tableIsOccupied(tx, table.id, current.id)) {
             throw new OrderRuleError(409, "Table is occupied");

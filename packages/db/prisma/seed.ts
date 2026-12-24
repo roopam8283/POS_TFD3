@@ -149,8 +149,79 @@ async function seed(): Promise<void> {
           name: table.name,
         },
       },
-      update: {},
-      create: { outletId: outlet.id, zoneId, name: table.name },
+      update: { seats: 4, isActive: true },
+      create: {
+        outletId: outlet.id,
+        zoneId,
+        name: table.name,
+        seats: 4,
+        isActive: true,
+      },
+    });
+  }
+
+  const ROOM_TYPES = [
+    { name: "standard", taxRateBps: 1200 },
+    { name: "deluxe", taxRateBps: 1800 },
+  ];
+  const roomTypes = new Map<string, { id: string; taxRateBps: number }>();
+  for (const roomType of ROOM_TYPES) {
+    const row = await prisma.roomType.upsert({
+      where: { outletId_name: { outletId: outlet.id, name: roomType.name } },
+      update: { taxRateBps: roomType.taxRateBps },
+      create: {
+        outletId: outlet.id,
+        name: roomType.name,
+        taxRateBps: roomType.taxRateBps,
+      },
+    });
+    roomTypes.set(roomType.name, { id: row.id, taxRateBps: row.taxRateBps });
+  }
+
+  const ROOMS = [
+    {
+      number: "201",
+      floor: "2",
+      type: "standard",
+      bedCount: 2,
+      tariffPaise: 250000,
+    },
+    {
+      number: "202",
+      floor: "2",
+      type: "deluxe",
+      bedCount: 2,
+      tariffPaise: 400000,
+    },
+  ];
+  for (const room of ROOMS) {
+    const roomType = roomTypes.get(room.type);
+    if (!roomType) {
+      throw new Error(`Missing room type ${room.type}`);
+    }
+    await prisma.room.upsert({
+      where: {
+        outletId_number: { outletId: outlet.id, number: room.number },
+      },
+      update: {
+        floor: room.floor,
+        roomTypeId: roomType.id,
+        bedCount: room.bedCount,
+        tariffPaise: room.tariffPaise,
+        taxRateBps: roomType.taxRateBps,
+        isActive: true,
+      },
+      create: {
+        outletId: outlet.id,
+        roomTypeId: roomType.id,
+        number: room.number,
+        floor: room.floor,
+        bedCount: room.bedCount,
+        tariffPaise: room.tariffPaise,
+        taxRateBps: roomType.taxRateBps,
+        status: "vacant",
+        isActive: true,
+      },
     });
   }
 

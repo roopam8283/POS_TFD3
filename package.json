@@ -12,6 +12,8 @@
     "seed": "npm run seed -w @pos/db",
     "dev:api": "npm run dev -w @pos/api",
     "dev:web": "npm run dev -w @pos/web",
+    "start:api": "npm run start -w @pos/api",
+    "start:web": "npm run start:lan -w @pos/web",
     "start:worker": "npm run build -w @pos/api && npm run start -w @pos/worker",
     "backup": "npm run backup -w @pos/api",
     "restore": "npm run restore -w @pos/api --",

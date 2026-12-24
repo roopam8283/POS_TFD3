@@ -77,6 +77,13 @@ enum BackupStatus {
   failed
 }
 
+enum RoomStatus {
+  vacant
+  occupied
+  cleaning
+  out_of_service
+}
+
 model Outlet {
   id                 String   @id @default(uuid()) @db.Uuid
   name               String
@@ -96,6 +103,8 @@ model Outlet {
   menuItems      MenuItem[]
   menuItemZones  MenuItemZone[]
   tables         Table[]
+  roomTypes      RoomType[]
+  rooms          Room[]
   orders         Order[]
   orderItems     OrderItem[]
   kots           Kot[]
@@ -240,6 +249,8 @@ model Table {
   outletId  String   @map("outlet_id") @db.Uuid
   zoneId    String   @map("zone_id") @db.Uuid
   name      String
+  seats     Int      @default(4)
+  isActive  Boolean  @default(true) @map("is_active")
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -250,6 +261,45 @@ model Table {
   @@unique([outletId, zoneId, name])
   @@index([outletId])
   @@map("tables")
+}
+
+model RoomType {
+  id         String   @id @default(uuid()) @db.Uuid
+  outletId   String   @map("outlet_id") @db.Uuid
+  name       String
+  taxRateBps Int      @map("tax_rate_bps")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  outlet Outlet @relation(fields: [outletId], references: [id])
+  rooms  Room[]
+
+  @@unique([outletId, name])
+  @@index([outletId])
+  @@map("room_types")
+}
+
+model Room {
+  id          String     @id @default(uuid()) @db.Uuid
+  outletId    String     @map("outlet_id") @db.Uuid
+  roomTypeId  String     @map("room_type_id") @db.Uuid
+  number      String
+  floor       String
+  bedCount    Int        @map("bed_count")
+  tariffPaise Int        @map("tariff_paise")
+  taxRateBps  Int        @map("tax_rate_bps")
+  status      RoomStatus @default(vacant)
+  isActive    Boolean    @default(true) @map("is_active")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  outlet   Outlet   @relation(fields: [outletId], references: [id])
+  roomType RoomType @relation(fields: [roomTypeId], references: [id])
+
+  @@unique([outletId, number])
+  @@index([outletId])
+  @@index([roomTypeId])
+  @@map("rooms")
 }
 
 model Order {

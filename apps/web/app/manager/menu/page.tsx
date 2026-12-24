@@ -336,6 +336,20 @@ export default function ManagerMenuPage() {
           >
             Tables
           </button>
+          <button
+            type="button"
+            className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
+            onClick={() => router.push("/manager/tables")}
+          >
+            Table setup
+          </button>
+          <button
+            type="button"
+            className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
+            onClick={() => router.push("/manager/rooms")}
+          >
+            Rooms
+          </button>
           {isOwner ? (
             <button
               type="button"

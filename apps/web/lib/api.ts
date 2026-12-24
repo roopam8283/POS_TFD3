@@ -361,6 +361,165 @@ export function fetchTables(zoneId?: string): Promise<{ tables: FloorTable[] }> 
   return apiRequest(`/tables${query}`);
 }
 
+export type ManagerTable = {
+  id: string;
+  zoneId: string;
+  name: string;
+  seats: number;
+  isActive: boolean;
+};
+
+export function fetchManagerTables(): Promise<{ tables: ManagerTable[] }> {
+  return apiRequest("/manager/tables");
+}
+
+export function createManagerTable(body: {
+  name: string;
+  zoneId: string;
+  seats: number;
+}): Promise<{ table: ManagerTable }> {
+  return apiRequest("/manager/tables", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function bulkCreateManagerTables(body: {
+  zoneId: string;
+  prefix: string;
+  from: number;
+  to: number;
+  seats: number;
+}): Promise<{ tables: ManagerTable[] }> {
+  return apiRequest("/manager/tables/bulk", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function updateManagerTable(
+  id: string,
+  body: { name?: string; zoneId?: string; seats?: number },
+): Promise<{ table: ManagerTable }> {
+  return apiRequest(`/manager/tables/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export function deactivateManagerTable(
+  id: string,
+): Promise<{ table: ManagerTable }> {
+  return apiRequest(`/manager/tables/${id}/deactivate`, { method: "POST" });
+}
+
+export function reactivateManagerTable(
+  id: string,
+): Promise<{ table: ManagerTable }> {
+  return apiRequest(`/manager/tables/${id}/reactivate`, { method: "POST" });
+}
+
+export type RoomTypeView = {
+  id: string;
+  name: string;
+  taxRateBps: number;
+};
+
+export type RoomStatus = "vacant" | "occupied" | "cleaning" | "out_of_service";
+
+export type RoomView = {
+  id: string;
+  roomTypeId: string;
+  roomTypeName: string | null;
+  number: string;
+  floor: string;
+  bedCount: number;
+  tariffPaise: number;
+  taxRateBps: number;
+  status: RoomStatus;
+  isActive: boolean;
+};
+
+export function fetchRoomTypes(): Promise<{ roomTypes: RoomTypeView[] }> {
+  return apiRequest("/manager/room-types");
+}
+
+export function createRoomType(body: {
+  name: string;
+  taxRateBps: number;
+}): Promise<{ roomType: RoomTypeView }> {
+  return apiRequest("/manager/room-types", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function updateRoomType(
+  id: string,
+  body: { name?: string; taxRateBps?: number },
+): Promise<{ roomType: RoomTypeView }> {
+  return apiRequest(`/manager/room-types/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export function fetchManagerRooms(): Promise<{ rooms: RoomView[] }> {
+  return apiRequest("/manager/rooms");
+}
+
+export function fetchRooms(): Promise<{ rooms: RoomView[] }> {
+  return apiRequest("/rooms");
+}
+
+export function createRoom(body: {
+  number: string;
+  floor: string;
+  roomTypeId: string;
+  bedCount: number;
+  tariffPaise: number;
+}): Promise<{ room: RoomView }> {
+  return apiRequest("/manager/rooms", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function updateRoom(
+  id: string,
+  body: {
+    number?: string;
+    floor?: string;
+    roomTypeId?: string;
+    bedCount?: number;
+    tariffPaise?: number;
+    status?: RoomStatus;
+  },
+): Promise<{ room: RoomView }> {
+  return apiRequest(`/manager/rooms/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export function deactivateRoom(id: string): Promise<{ room: RoomView }> {
+  return apiRequest(`/manager/rooms/${id}/deactivate`, { method: "POST" });
+}
+
+export function reactivateRoom(id: string): Promise<{ room: RoomView }> {
+  return apiRequest(`/manager/rooms/${id}/reactivate`, { method: "POST" });
+}
+
+export function setRoomStatus(
+  id: string,
+  status: RoomStatus,
+): Promise<{ room: RoomView }> {
+  return apiRequest(`/rooms/${id}/status`, {
+    method: "POST",
+    body: JSON.stringify({ status }),
+  });
+}
+
 export function fetchOrders(zoneId?: string): Promise<{ orders: OrderView[] }> {
   const query = zoneId ? `?zoneId=${zoneId}` : "";
   return apiRequest(`/orders${query}`);

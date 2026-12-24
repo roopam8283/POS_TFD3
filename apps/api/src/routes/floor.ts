@@ -47,6 +47,7 @@ export async function registerFloorRoutes(
         where: {
           outletId: user.outletId,
           zoneId: query.data.zoneId,
+          isActive: true,
         },
         orderBy: { name: "asc" },
         include: {
