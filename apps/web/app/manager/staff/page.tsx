@@ -17,6 +17,7 @@ import {
 import { PinDots, PinPad } from "../../../components/PinPad";
 import { clearSessionToken, getSessionToken } from "../../../lib/session";
 import { handleBootFailure } from "../../../lib/boot";
+import { pinInput } from "../../../lib/input";
 
 const ROLES = [
   "owner",
@@ -195,8 +196,9 @@ export default function StaffPinsPage() {
             placeholder="PIN"
             type="password"
             inputMode="numeric"
+            maxLength={6}
             value={newPin}
-            onChange={(event) => setNewPin(event.target.value)}
+            onChange={(event) => setNewPin(pinInput(event.target.value))}
           />
         </div>
         <button
@@ -224,11 +226,12 @@ export default function StaffPinsPage() {
                   placeholder="New PIN"
                   type="password"
                   inputMode="numeric"
+                  maxLength={6}
                   value={resetPins[member.id] ?? ""}
                   onChange={(event) =>
                     setResetPins((current) => ({
                       ...current,
-                      [member.id]: event.target.value,
+                      [member.id]: pinInput(event.target.value),
                     }))
                   }
                 />

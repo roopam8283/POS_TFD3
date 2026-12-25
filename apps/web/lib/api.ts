@@ -379,6 +379,8 @@ export type FloorTable = {
   name: string;
   status: "free" | "occupied";
   orderId: string | null;
+  openedAt?: string | null;
+  totalPaise?: number | null;
 };
 
 export type OrderItemView = {

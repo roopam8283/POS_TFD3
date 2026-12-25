@@ -36,9 +36,22 @@ const previewSchema = z.object({
 
 const saveSchema = z.object({
   snapshot: z.unknown(),
-  phone: z.string().trim().max(40).optional(),
-  gstin: z.string().trim().max(15).optional(),
-  fssai: z.string().trim().max(20).optional(),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^$|^\d{10}$/)
+    .optional(),
+  gstin: z
+    .string()
+    .trim()
+    .transform((value) => value.toUpperCase())
+    .refine((value) => value === "" || /^[0-9A-Z]{15}$/.test(value))
+    .optional(),
+  fssai: z
+    .string()
+    .trim()
+    .regex(/^$|^\d{14}$/)
+    .optional(),
   paperWidthChars: z.union([z.literal(42), z.literal(48)]).optional(),
   ...approvalFields,
 });

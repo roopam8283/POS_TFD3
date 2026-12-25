@@ -29,6 +29,7 @@ import {
   percentToBps,
   rupeesToPaise,
 } from "../../../lib/money";
+import { hsnInput, integerInput, moneyInput, percentInput } from "../../../lib/input";
 import { clearSessionToken, getSessionToken } from "../../../lib/session";
 import { handleBootFailure } from "../../../lib/boot";
 
@@ -529,14 +530,17 @@ export default function ManagerMenuPage() {
           <input
             className="min-h-14 rounded-lg border px-4 text-lg"
             placeholder="Display order"
+            inputMode="numeric"
             value={categorySortOrder}
-            onChange={(event) => setCategorySortOrder(event.target.value)}
+            onChange={(event) => setCategorySortOrder(integerInput(event.target.value, 4))}
           />
           <input
             className="min-h-14 rounded-lg border px-4 text-lg"
             placeholder="HSN/SAC (optional)"
+            inputMode="numeric"
+            maxLength={8}
             value={categoryHsn}
-            onChange={(event) => setCategoryHsn(event.target.value)}
+            onChange={(event) => setCategoryHsn(hsnInput(event.target.value))}
           />
           <button
             type="button"
@@ -567,11 +571,13 @@ export default function ManagerMenuPage() {
               <input
                 className="min-h-14 w-40 rounded-lg border px-4 text-lg"
                 placeholder="HSN/SAC"
+                inputMode="numeric"
+                maxLength={8}
                 value={hsnDrafts[category.id] ?? ""}
                 onChange={(event) =>
                   setHsnDrafts((current) => ({
                     ...current,
-                    [category.id]: event.target.value,
+                    [category.id]: hsnInput(event.target.value),
                   }))
                 }
               />
@@ -688,22 +694,24 @@ export default function ManagerMenuPage() {
           <input
             className="min-h-14 rounded-lg border px-4 text-lg"
             placeholder="Price in rupees"
+            inputMode="decimal"
             value={form.priceRupees}
             onChange={(event) =>
               setForm((current) => ({
                 ...current,
-                priceRupees: event.target.value,
+                priceRupees: moneyInput(event.target.value),
               }))
             }
           />
           <input
             className="min-h-14 rounded-lg border px-4 text-lg"
             placeholder="Tax percent"
+            inputMode="decimal"
             value={form.taxPercent}
             onChange={(event) =>
               setForm((current) => ({
                 ...current,
-                taxPercent: event.target.value,
+                taxPercent: percentInput(event.target.value),
               }))
             }
           />

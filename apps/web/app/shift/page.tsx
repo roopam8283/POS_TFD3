@@ -13,6 +13,7 @@ import {
 } from "../../lib/api";
 import { handleBootFailure } from "../../lib/boot";
 import { errorMessage } from "../../lib/errors";
+import { moneyInput } from "../../lib/input";
 import { formatRupees, rupeesToPaise } from "../../lib/money";
 import { getSessionToken } from "../../lib/session";
 
@@ -81,8 +82,9 @@ export default function ShiftPage() {
             Opening cash in rupees
             <input
               className="mt-1 min-h-12 w-full rounded-lg border px-3 text-lg"
+              inputMode="decimal"
               value={opening}
-              onChange={(event) => setOpening(event.target.value)}
+              onChange={(event) => setOpening(moneyInput(event.target.value))}
             />
           </label>
           <button
@@ -125,8 +127,9 @@ export default function ShiftPage() {
             Counted cash in rupees
             <input
               className="mt-1 min-h-12 w-full rounded-lg border px-3 text-lg"
+              inputMode="decimal"
               value={counted}
-              onChange={(event) => setCounted(event.target.value)}
+              onChange={(event) => setCounted(moneyInput(event.target.value))}
             />
           </label>
           <button

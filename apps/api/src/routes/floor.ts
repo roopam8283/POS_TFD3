@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { AppDeps, AuthUser } from "../types.js";
+import { orderTotals } from "../orders/totals.js";
 
 const OCCUPIED_STATUSES = ["open", "kot_sent", "served", "billed"] as const;
 
@@ -53,7 +54,17 @@ export async function registerFloorRoutes(
         include: {
           orders: {
             where: { status: { in: [...OCCUPIED_STATUSES] } },
-            select: { id: true },
+            select: {
+              id: true,
+              createdAt: true,
+              items: {
+                select: {
+                  quantity: true,
+                  unitPricePaise: true,
+                  taxRateBps: true,
+                },
+              },
+            },
             orderBy: { createdAt: "asc" },
             take: 1,
           },
@@ -61,13 +72,18 @@ export async function registerFloorRoutes(
       });
 
       return {
-        tables: tables.map((table) => ({
-          id: table.id,
-          zoneId: table.zoneId,
-          name: table.name,
-          status: table.orders.length > 0 ? "occupied" : "free",
-          orderId: table.orders[0]?.id ?? null,
-        })),
+        tables: tables.map((table) => {
+          const order = table.orders[0];
+          return {
+            id: table.id,
+            zoneId: table.zoneId,
+            name: table.name,
+            status: order ? "occupied" : "free",
+            orderId: order?.id ?? null,
+            openedAt: order?.createdAt.toISOString() ?? null,
+            totalPaise: order ? orderTotals(order.items).totalPaise : null,
+          };
+        }),
       };
     },
   );

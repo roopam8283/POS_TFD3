@@ -20,7 +20,11 @@ const guestSettingsSchema = z.object({
   guestShowCount: z.boolean().optional(),
   guestShowRoomNumbers: z.boolean().optional(),
   guestPricesIncludeTax: z.boolean().optional(),
-  guestPhone: z.string().trim().max(40).optional(),
+  guestPhone: z
+    .string()
+    .trim()
+    .regex(/^$|^\d{10}$/)
+    .optional(),
   guestNotice: z.string().trim().max(200).optional(),
   guestIdleMinutes: z.number().int().min(1).max(120).optional(),
 });

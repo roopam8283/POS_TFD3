@@ -217,9 +217,9 @@ describe("billing", () => {
     }
   });
 
-  it("locks billed orders against item edits", async () => {
+  it("allows item edits on an unpaid billed order and refreshes the bill", async () => {
     const waiter = await login("waiter", "1004");
-    const { orderId } = await billedStallOrder(waiter);
+    const { orderId, bill } = await billedStallOrder(waiter);
     const chai = await prisma.menuItem.findFirstOrThrow({
       where: { name: "Masala Chai" },
     });
@@ -229,7 +229,15 @@ describe("billing", () => {
       headers: { authorization: `Bearer ${waiter}` },
       payload: { menuItemId: chai.id, quantity: 1 },
     });
-    expect(edit.statusCode).toBe(409);
+    expect(edit.statusCode).toBe(200);
+    const refreshed = await app.inject({
+      method: "GET",
+      url: `/bills/${bill.id}`,
+      headers: { authorization: `Bearer ${waiter}` },
+    });
+    expect(refreshed.statusCode).toBe(200);
+    const nextBill = (refreshed.json() as BillBody).bill;
+    expect(nextBill.totalPaise).toBeGreaterThan(bill.totalPaise);
   });
 
   it("requires a manager PIN for refunds", async () => {

@@ -17,6 +17,7 @@ import {
   type RoomTypeView,
   type RoomView,
 } from "../../../lib/api";
+import { hsnInput, integerInput, moneyInput, percentInput } from "../../../lib/input";
 import { formatRupees, bpsToPercent, paiseToRupees, percentToBps, rupeesToPaise } from "../../../lib/money";
 import { clearSessionToken, getSessionToken } from "../../../lib/session";
 import { handleBootFailure } from "../../../lib/boot";
@@ -233,14 +234,17 @@ export default function ManagerRoomsPage() {
           <input
             className="min-h-14 rounded-lg border px-4 text-lg"
             placeholder="Tax percent"
+            inputMode="decimal"
             value={typeTax}
-            onChange={(event) => setTypeTax(event.target.value)}
+            onChange={(event) => setTypeTax(percentInput(event.target.value))}
           />
           <input
             className="min-h-14 rounded-lg border px-4 text-lg"
             placeholder="HSN/SAC (optional)"
+            inputMode="numeric"
+            maxLength={8}
             value={typeHsn}
-            onChange={(event) => setTypeHsn(event.target.value)}
+            onChange={(event) => setTypeHsn(hsnInput(event.target.value))}
           />
           <button
             type="button"
@@ -260,22 +264,25 @@ export default function ManagerRoomsPage() {
             <p className="min-w-32 text-lg">{roomType.name}</p>
             <input
               className="min-h-12 rounded-lg border px-4 text-lg"
+              inputMode="decimal"
               value={taxDrafts[roomType.id] ?? ""}
               onChange={(event) =>
                 setTaxDrafts({
                   ...taxDrafts,
-                  [roomType.id]: event.target.value,
+                  [roomType.id]: percentInput(event.target.value),
                 })
               }
             />
             <input
               className="min-h-12 rounded-lg border px-4 text-lg"
               placeholder="HSN/SAC"
+              inputMode="numeric"
+              maxLength={8}
               value={hsnDrafts[roomType.id] ?? ""}
               onChange={(event) =>
                 setHsnDrafts({
                   ...hsnDrafts,
-                  [roomType.id]: event.target.value,
+                  [roomType.id]: hsnInput(event.target.value),
                 })
               }
             />
@@ -320,13 +327,15 @@ export default function ManagerRoomsPage() {
             className="min-h-14 rounded-lg border px-4 text-lg"
             placeholder="Number"
             value={form.number}
-            onChange={(event) => setForm({ ...form, number: event.target.value })}
+            inputMode="numeric"
+            onChange={(event) => setForm({ ...form, number: integerInput(event.target.value, 6) })}
           />
           <input
             className="min-h-14 rounded-lg border px-4 text-lg"
             placeholder="Floor"
             value={form.floor}
-            onChange={(event) => setForm({ ...form, floor: event.target.value })}
+            inputMode="numeric"
+            onChange={(event) => setForm({ ...form, floor: integerInput(event.target.value, 3) })}
           />
           <select
             className="min-h-14 rounded-lg border px-4 text-lg"
@@ -344,17 +353,19 @@ export default function ManagerRoomsPage() {
           <input
             className="min-h-14 rounded-lg border px-4 text-lg"
             placeholder="Beds"
+            inputMode="numeric"
             value={form.bedCount}
             onChange={(event) =>
-              setForm({ ...form, bedCount: event.target.value })
+              setForm({ ...form, bedCount: integerInput(event.target.value, 2) })
             }
           />
           <input
             className="min-h-14 rounded-lg border px-4 text-lg"
             placeholder="Tariff rupees"
+            inputMode="decimal"
             value={form.tariffRupees}
             onChange={(event) =>
-              setForm({ ...form, tariffRupees: event.target.value })
+              setForm({ ...form, tariffRupees: moneyInput(event.target.value) })
             }
           />
         </div>

@@ -360,7 +360,7 @@ describe("guest room view", () => {
       payload: {
         guestShowRoomNumbers: false,
         guestNotice: "Check-in 12 noon, check-out 11 am",
-        guestPhone: "0135-000000",
+        guestPhone: "9999999999",
         guestIdleMinutes: 10,
       },
     });

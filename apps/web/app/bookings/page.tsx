@@ -16,6 +16,7 @@ import {
   type FloorTable,
 } from "../../lib/api";
 import { formatDisplayDate, formatDisplayDateTime } from "../../lib/dates";
+import { integerInput, isPhoneNumber, moneyInput, phoneInput } from "../../lib/input";
 import { rupeesToPaise } from "../../lib/money";
 import { StatusBadge } from "../../components/StatusBadge";
 import { clearSessionToken, getSessionToken } from "../../lib/session";
@@ -119,14 +120,14 @@ export default function BookingsPage() {
     const packagePerPlatePaise = rupeesToPaise(packageRupees);
     if (
       !customerName.trim() ||
-      !customerPhone.trim() ||
+      !isPhoneNumber(customerPhone) ||
       !tableId ||
       !startsAt ||
       !endsAt ||
       !Number.isInteger(guests) ||
       packagePerPlatePaise === null
     ) {
-      setError("Fill customer, hall, times, guests, and package price.");
+      setError("Fill customer, a 10-digit phone, hall, times, guests, and package price.");
       return;
     }
     try {
@@ -227,7 +228,7 @@ export default function BookingsPage() {
         <h2 className="mb-4 text-2xl font-semibold">New enquiry</h2>
         <div className="grid gap-3 md:grid-cols-3">
           <label className="text-lg">Customer name<input className="mt-1 min-h-14 w-full rounded-lg border px-4" value={customerName} onChange={(e) => setCustomerName(e.target.value)} /></label>
-          <label className="text-lg">Phone<input className="mt-1 min-h-14 w-full rounded-lg border px-4" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} /></label>
+          <label className="text-lg">Phone<input className="mt-1 min-h-14 w-full rounded-lg border px-4" inputMode="numeric" maxLength={10} pattern="[0-9]*" value={customerPhone} onChange={(e) => setCustomerPhone(phoneInput(e.target.value))} /></label>
           <label className="text-lg">Event type<input className="mt-1 min-h-14 w-full rounded-lg border px-4" value={eventType} onChange={(e) => setEventType(e.target.value)} /></label>
           <label className="text-lg">Hall<select className="mt-1 min-h-14 w-full rounded-lg border px-4" value={tableId} onChange={(e) => setTableId(e.target.value)}>
             {halls.map((hall) => (
@@ -236,8 +237,8 @@ export default function BookingsPage() {
           </select></label>
           <label className="text-lg">Starts<input type="datetime-local" className="mt-1 min-h-14 w-full rounded-lg border px-4" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} /></label>
           <label className="text-lg">Ends<input type="datetime-local" className="mt-1 min-h-14 w-full rounded-lg border px-4" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} /></label>
-          <label className="text-lg">Guests<input className="mt-1 min-h-14 w-full rounded-lg border px-4" value={guestCount} onChange={(e) => setGuestCount(e.target.value)} /></label>
-          <label className="text-lg">Package rupees<input className="mt-1 min-h-14 w-full rounded-lg border px-4" value={packageRupees} onChange={(e) => setPackageRupees(e.target.value)} /></label>
+          <label className="text-lg">Guests<input className="mt-1 min-h-14 w-full rounded-lg border px-4" inputMode="numeric" value={guestCount} onChange={(e) => setGuestCount(integerInput(e.target.value, 4))} /></label>
+          <label className="text-lg">Package rupees<input className="mt-1 min-h-14 w-full rounded-lg border px-4" inputMode="decimal" value={packageRupees} onChange={(e) => setPackageRupees(moneyInput(e.target.value))} /></label>
           <label className="text-lg">Notes<input className="mt-1 min-h-14 w-full rounded-lg border px-4" value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
         </div>
         <button type="button" className="mt-4 min-h-14 rounded-lg bg-accent px-6 text-on-accent" onClick={() => { void handleCreate(); }}>

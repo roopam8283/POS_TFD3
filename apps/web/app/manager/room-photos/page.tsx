@@ -24,6 +24,7 @@ import {
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { handleBootFailure } from "../../../lib/boot";
 import { errorMessage } from "../../../lib/errors";
+import { integerInput } from "../../../lib/input";
 import { getSessionToken } from "../../../lib/session";
 
 const PRESET_AMENITIES = ["AC", "Wi-Fi", "Hot water", "TV", "Geyser"];
@@ -302,7 +303,8 @@ export default function RoomPhotosPage() {
             <input
               className="mt-1 min-h-12 w-32 rounded border px-3"
               value={maxGuests}
-              onChange={(event) => setMaxGuests(event.target.value)}
+              inputMode="numeric"
+              onChange={(event) => setMaxGuests(integerInput(event.target.value, 3))}
             />
           </label>
           <button

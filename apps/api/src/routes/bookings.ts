@@ -33,7 +33,7 @@ const idParamsSchema = z.object({ id: z.string().uuid() });
 const bookingCreateSchema = z.object({
   tableId: z.string().uuid(),
   customerName: z.string().trim().min(1),
-  customerPhone: z.string().trim().min(1),
+  customerPhone: z.string().trim().regex(/^\d{10}$/),
   eventType: z.string().trim().min(1),
   startsAt: z.string().datetime(),
   endsAt: z.string().datetime(),
@@ -47,7 +47,7 @@ const bookingCreateSchema = z.object({
 const bookingPatchSchema = z.object({
   tableId: z.string().uuid().optional(),
   customerName: z.string().trim().min(1).optional(),
-  customerPhone: z.string().trim().min(1).optional(),
+  customerPhone: z.string().trim().regex(/^\d{10}$/).optional(),
   eventType: z.string().trim().min(1).optional(),
   startsAt: z.string().datetime().optional(),
   endsAt: z.string().datetime().optional(),

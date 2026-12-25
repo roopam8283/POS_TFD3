@@ -45,13 +45,18 @@ const lineParamsSchema = z.object({
 const checkInSchema = z.object({
   roomId: z.string().uuid(),
   guestName: z.string().trim().min(1),
-  guestPhone: z.string().trim().min(1),
+  guestPhone: z.string().trim().regex(/^\d{10}$/),
   idType: z.string().trim().min(1),
   idLastFour: z.string().regex(LAST_FOUR),
   guestCount: z.number().int().positive(),
   expectedCheckOutDate: z.string().regex(DATE),
   tariffPaise: z.number(),
-  guestGstin: z.string().trim().max(15).optional(),
+  guestGstin: z
+    .string()
+    .trim()
+    .transform((value) => value.toUpperCase())
+    .refine((value) => value === "" || /^[0-9A-Z]{15}$/.test(value))
+    .optional(),
 });
 
 const advanceSchema = z.object({
@@ -1097,7 +1102,13 @@ export async function registerStayRoutes(
       }
       const params = idParamsSchema.safeParse(request.params);
       const body = z
-        .object({ guestGstin: z.string().trim().max(15) })
+        .object({
+          guestGstin: z
+            .string()
+            .trim()
+            .transform((value) => value.toUpperCase())
+            .refine((value) => value === "" || /^[0-9A-Z]{15}$/.test(value)),
+        })
         .safeParse(request.body);
       if (!params.success || !body.success) {
         return reply.code(400).send({ error: "Invalid GSTIN" });

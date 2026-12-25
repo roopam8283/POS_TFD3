@@ -5,6 +5,9 @@ import { useEffect, useState } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { PageSkeleton } from "../../components/Skeleton";
 import { StatusBadge } from "../../components/StatusBadge";
+import { DiningTableCard } from "../../components/tables/DiningTableCard";
+import { HallCard } from "../../components/tables/HallCard";
+import { RoomCard } from "../../components/tables/RoomCard";
 import {
   canShowRooms,
   canTakeOrders,
@@ -35,6 +38,7 @@ export default function TablesPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     async function boot(): Promise<void> {
@@ -87,6 +91,29 @@ export default function TablesPage() {
 
     void loadTables();
   }, [zoneId, zones]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!zoneId) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      void fetchTables(zoneId)
+        .then((result) => {
+          setTables(result.tables);
+        })
+        .catch(() => {
+          // Keep the last floor view if a refresh fails.
+        });
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [zoneId]);
 
   async function openTable(table: FloorTable): Promise<void> {
     if (busyId) {
@@ -222,12 +249,12 @@ export default function TablesPage() {
         ) : (
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             {rooms.map((room) => (
-              <button
+              <RoomCard
                 key={room.id}
-                type="button"
-                disabled={busyId === room.id}
-                className="min-h-28 rounded-lg bg-amber-200 p-4 text-left shadow disabled:opacity-60"
-                onClick={() => {
+                number={room.number}
+                guestName={room.guestName}
+                busy={busyId === room.id}
+                onOpen={() => {
                   void (async () => {
                     if (busyId) {
                       return;
@@ -246,33 +273,42 @@ export default function TablesPage() {
                     }
                   })();
                 }}
-              >
-                <span className="block text-2xl font-semibold">{room.number}</span>
-                <span className="text-lg">{room.guestName ?? "Occupied"}</span>
-              </button>
+              />
             ))}
           </div>
         )
       ) : tables.length === 0 ? (
         <EmptyState message="No tables in this zone." />
       ) : (
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          {tables.map((table) => (
-            <button
-              key={table.id}
-              type="button"
-              disabled={busyId === table.id}
-              className={`min-h-28 rounded-lg p-4 text-left shadow disabled:opacity-60 ${
-                table.status === "occupied" ? "bg-amber-200" : "bg-emerald-50"
-              }`}
-              onClick={() => {
-                void openTable(table);
-              }}
-            >
-              <span className="block text-2xl font-semibold">{table.name}</span>
-              <StatusBadge status={table.status} />
-            </button>
-          ))}
+        <div
+          className={
+            selectedZone?.code === "banquet"
+              ? "grid grid-cols-1 gap-4 md:grid-cols-2"
+              : "grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4"
+          }
+        >
+          {tables.map((table) =>
+            selectedZone?.code === "banquet" ? (
+              <HallCard
+                key={table.id}
+                table={table}
+                busy={busyId === table.id}
+                onOpen={() => {
+                  void openTable(table);
+                }}
+              />
+            ) : (
+              <DiningTableCard
+                key={table.id}
+                table={table}
+                busy={busyId === table.id}
+                nowMs={nowMs}
+                onOpen={() => {
+                  void openTable(table);
+                }}
+              />
+            ),
+          )}
         </div>
       )}
     </main>

@@ -18,6 +18,7 @@ import {
 } from "../../../lib/api";
 import { clearSessionToken, getSessionToken } from "../../../lib/session";
 import { handleBootFailure } from "../../../lib/boot";
+import { integerInput } from "../../../lib/input";
 
 type FormState = {
   id: string | null;
@@ -204,7 +205,8 @@ export default function ManagerTablesPage() {
             className="min-h-14 rounded-lg border px-4 text-lg"
             placeholder="Seats"
             value={form.seats}
-            onChange={(event) => setForm({ ...form, seats: event.target.value })}
+            inputMode="numeric"
+            onChange={(event) => setForm({ ...form, seats: integerInput(event.target.value, 3) })}
           />
         </div>
         <button
@@ -243,19 +245,22 @@ export default function ManagerTablesPage() {
             className="min-h-14 rounded-lg border px-4 text-lg"
             placeholder="From"
             value={bulkFrom}
-            onChange={(event) => setBulkFrom(event.target.value)}
+            inputMode="numeric"
+            onChange={(event) => setBulkFrom(integerInput(event.target.value, 4))}
           />
           <input
             className="min-h-14 rounded-lg border px-4 text-lg"
             placeholder="To"
             value={bulkTo}
-            onChange={(event) => setBulkTo(event.target.value)}
+            inputMode="numeric"
+            onChange={(event) => setBulkTo(integerInput(event.target.value, 4))}
           />
           <input
             className="min-h-14 rounded-lg border px-4 text-lg"
             placeholder="Seats"
             value={bulkSeats}
-            onChange={(event) => setBulkSeats(event.target.value)}
+            inputMode="numeric"
+            onChange={(event) => setBulkSeats(integerInput(event.target.value, 3))}
           />
         </div>
         <button

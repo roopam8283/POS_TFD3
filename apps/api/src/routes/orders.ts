@@ -10,6 +10,7 @@ import {
   assertEditable,
   assertTransition,
 } from "../orders/state.js";
+import { refreshOpenBill } from "../billing/refresh-open-bill.js";
 import { writeOutbox } from "../orders/outbox.js";
 import { orderTotals } from "../orders/totals.js";
 import { postRoomServiceOrder } from "../stays/folio.js";
@@ -230,6 +231,7 @@ async function applyItemPatch(
       orderId: current.id,
       itemId: item.id,
     });
+    await refreshOpenBill(tx, user.outletId, current.id);
     return loadOrder(tx, user.outletId, current.id);
   } else {
     await tx.orderItem.update({
@@ -257,6 +259,7 @@ async function applyItemPatch(
     quantity: nextQuantity,
   });
 
+  await refreshOpenBill(tx, user.outletId, current.id);
   return loadOrder(tx, user.outletId, current.id);
 }
 
@@ -489,9 +492,7 @@ export async function registerOrderRoutes(
       }
       try {
         const order = await loadOrder(deps.prisma, user.outletId, params.data.id);
-        if (order.status !== "open" && order.status !== "kot_sent" && order.status !== "served") {
-          throw new OrderRuleError(409, "Order cannot be edited");
-        }
+        assertEditable(order.status);
         const updated = await deps.prisma.order.update({
           where: { id: order.id },
           data: { guestName: body.data.guestName || null },
@@ -581,6 +582,7 @@ export async function registerOrderRoutes(
             quantity: body.data.quantity,
           });
 
+          await refreshOpenBill(tx, user.outletId, current.id);
           return loadOrder(tx, user.outletId, current.id);
         });
 
@@ -668,6 +670,7 @@ export async function registerOrderRoutes(
             orderId: current.id,
             itemId: item.id,
           });
+          await refreshOpenBill(tx, user.outletId, current.id);
           return loadOrder(tx, user.outletId, current.id);
         });
 

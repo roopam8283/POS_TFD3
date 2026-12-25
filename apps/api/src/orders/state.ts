@@ -34,9 +34,14 @@ export function assertTransition(from: OrderStatus, to: OrderStatus): void {
   }
 }
 
-/** Item edits are allowed until billing starts. */
+/** Item edits stay allowed after billing until the bill is paid. */
 export function isEditableStatus(status: OrderStatus): boolean {
-  return status === "open" || status === "kot_sent" || status === "served";
+  return (
+    status === "open" ||
+    status === "kot_sent" ||
+    status === "served" ||
+    status === "billed"
+  );
 }
 
 export function assertEditable(status: OrderStatus): void {

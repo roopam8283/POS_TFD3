@@ -16,6 +16,15 @@ import {
 import { handleBootFailure } from "../../lib/boot";
 import { formatDisplayDate } from "../../lib/dates";
 import { errorMessage } from "../../lib/errors";
+import {
+  gstinInput,
+  idLastFourInput,
+  integerInput,
+  isGstin,
+  isPhoneNumber,
+  moneyInput,
+  phoneInput,
+} from "../../lib/input";
 import { paiseToRupees, rupeesToPaise } from "../../lib/money";
 import { clearSessionToken, getSessionToken } from "../../lib/session";
 
@@ -261,7 +270,7 @@ export default function FrontDeskRoomsPage() {
             </label>
             <label className="mb-2 block">
               Phone
-              <input className="mt-1 min-h-12 w-full rounded-lg border px-3" value={guestPhone} onChange={(e) => setGuestPhone(e.target.value)} />
+              <input className="mt-1 min-h-12 w-full rounded-lg border px-3" inputMode="numeric" maxLength={10} pattern="[0-9]*" value={guestPhone} onChange={(e) => setGuestPhone(phoneInput(e.target.value))} />
             </label>
             <label className="mb-2 block">
               ID type
@@ -269,11 +278,11 @@ export default function FrontDeskRoomsPage() {
             </label>
             <label className="mb-2 block">
               Last four ID digits
-              <input className="mt-1 min-h-12 w-full rounded-lg border px-3" value={idLastFour} onChange={(e) => setIdLastFour(e.target.value)} maxLength={4} />
+              <input className="mt-1 min-h-12 w-full rounded-lg border px-3" inputMode="numeric" maxLength={4} pattern="[0-9]*" value={idLastFour} onChange={(e) => setIdLastFour(idLastFourInput(e.target.value))} />
             </label>
             <label className="mb-2 block">
               Guests
-              <input className="mt-1 min-h-12 w-full rounded-lg border px-3" value={guestCount} onChange={(e) => setGuestCount(e.target.value)} />
+              <input className="mt-1 min-h-12 w-full rounded-lg border px-3" inputMode="numeric" value={guestCount} onChange={(e) => setGuestCount(integerInput(e.target.value, 3))} />
             </label>
             <label className="mb-2 block">
               Expected checkout
@@ -281,11 +290,11 @@ export default function FrontDeskRoomsPage() {
             </label>
             <label className="mb-2 block">
               Tariff Rs
-              <input className="mt-1 min-h-12 w-full rounded-lg border px-3" value={tariffRupees} onChange={(e) => setTariffRupees(e.target.value)} />
+              <input className="mt-1 min-h-12 w-full rounded-lg border px-3" inputMode="decimal" value={tariffRupees} onChange={(e) => setTariffRupees(moneyInput(e.target.value))} />
             </label>
             <label className="mb-4 block">
               Company GSTIN (optional)
-              <input className="mt-1 min-h-12 w-full rounded-lg border px-3" value={guestGstin} onChange={(e) => setGuestGstin(e.target.value)} />
+              <input className="mt-1 min-h-12 w-full rounded-lg border px-3" maxLength={15} value={guestGstin} onChange={(e) => setGuestGstin(gstinInput(e.target.value))} />
             </label>
             <div className="flex gap-2">
               <button
@@ -302,6 +311,15 @@ export default function FrontDeskRoomsPage() {
                       const tariffPaise = rupeesToPaise(tariffRupees);
                       if (tariffPaise === null) {
                         throw new Error("Enter a tariff");
+                      }
+                      if (!isPhoneNumber(guestPhone)) {
+                        throw new Error("Enter a 10-digit phone number");
+                      }
+                      if (idLastFour.length !== 4) {
+                        throw new Error("Enter the last four ID digits");
+                      }
+                      if (!isGstin(guestGstin)) {
+                        throw new Error("Enter a 15-character GSTIN");
                       }
                       const result = await checkInStay({
                         roomId: checkInRoom.id,

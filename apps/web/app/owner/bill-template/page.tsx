@@ -17,6 +17,14 @@ import {
 import { PinDots, PinPad } from "../../../components/PinPad";
 import { handleBootFailure } from "../../../lib/boot";
 import { formatDisplayDateTime } from "../../../lib/dates";
+import {
+  fssaiInput,
+  gstinInput,
+  integerInput,
+  isGstin,
+  isPhoneNumber,
+  phoneInput,
+} from "../../../lib/input";
 import { getSessionToken } from "../../../lib/session";
 
 const ZONES = [
@@ -167,26 +175,32 @@ export default function BillTemplatePage() {
           />
           <input
             className="mb-2 min-h-12 w-full rounded-lg border px-3"
-            placeholder="Phones"
+            placeholder="Phone"
+            inputMode="numeric"
+            maxLength={10}
+            pattern="[0-9]*"
             value={snapshot.phones}
             onChange={(event) =>
-              setSnapshot({ ...snapshot, phones: event.target.value })
+              setSnapshot({ ...snapshot, phones: phoneInput(event.target.value) })
             }
           />
           <input
             className="mb-2 min-h-12 w-full rounded-lg border px-3"
             placeholder="GSTIN"
+            maxLength={15}
             value={snapshot.gstin}
             onChange={(event) =>
-              setSnapshot({ ...snapshot, gstin: event.target.value })
+              setSnapshot({ ...snapshot, gstin: gstinInput(event.target.value) })
             }
           />
           <input
             className="mb-2 min-h-12 w-full rounded-lg border px-3"
             placeholder="FSSAI"
+            inputMode="numeric"
+            maxLength={14}
             value={snapshot.fssai}
             onChange={(event) =>
-              setSnapshot({ ...snapshot, fssai: event.target.value })
+              setSnapshot({ ...snapshot, fssai: fssaiInput(event.target.value) })
             }
           />
           <input
@@ -337,15 +351,14 @@ export default function BillTemplatePage() {
           />
           <input
             className="mb-2 min-h-12 w-full rounded-lg border px-3"
-            type="number"
-            min={1}
+            inputMode="numeric"
             value={snapshot.style.copies}
             onChange={(event) =>
               setSnapshot({
                 ...snapshot,
                 style: {
                   ...snapshot.style,
-                  copies: Number(event.target.value) || 1,
+                  copies: Number(integerInput(event.target.value, 2)) || 1,
                 },
               })
             }
@@ -402,8 +415,7 @@ export default function BillTemplatePage() {
           />
           <input
             className="mb-4 min-h-12 w-full rounded-lg border px-3"
-            type="number"
-            min={1}
+            inputMode="numeric"
             placeholder="Zone copies"
             value={snapshot.zoneOverrides[zoneCode]?.copies ?? ""}
             onChange={(event) =>
@@ -414,7 +426,7 @@ export default function BillTemplatePage() {
                   [zoneCode]: {
                     ...snapshot.zoneOverrides[zoneCode],
                     copies: event.target.value
-                      ? Number(event.target.value)
+                      ? Number(integerInput(event.target.value, 2))
                       : undefined,
                   },
                 },
@@ -464,6 +476,18 @@ export default function BillTemplatePage() {
               type="button"
               className="min-h-12 rounded-lg bg-stone-900 px-4 text-white"
               onClick={() => {
+                if (snapshot.phones && !isPhoneNumber(snapshot.phones)) {
+                  setError("Enter a 10-digit phone number");
+                  return;
+                }
+                if (!isGstin(snapshot.gstin)) {
+                  setError("Enter a 15-character GSTIN");
+                  return;
+                }
+                if (snapshot.fssai && snapshot.fssai.length !== 14) {
+                  setError("Enter a 14-digit FSSAI number");
+                  return;
+                }
                 void saveBillTemplate({
                   snapshot: {
                     ...snapshot,
@@ -537,9 +561,10 @@ export default function BillTemplatePage() {
         <input
           className="mb-2 min-h-12 w-full rounded-lg border px-3"
           placeholder="Starting number"
+          inputMode="numeric"
           value={startNumber}
           disabled={view.series.locked}
-          onChange={(event) => setStartNumber(event.target.value)}
+          onChange={(event) => setStartNumber(integerInput(event.target.value, 8))}
         />
         {seriesMode === "per_zone"
           ? ZONES.map((zone) => (

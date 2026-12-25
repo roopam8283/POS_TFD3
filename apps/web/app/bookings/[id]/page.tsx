@@ -24,6 +24,7 @@ import {
   type BookingView,
   type MenuItemView,
 } from "../../../lib/api";
+import { integerInput, moneyInput } from "../../../lib/input";
 import { formatRupees, paiseToRupees, rupeesToPaise } from "../../../lib/money";
 import { ApprovalPinPopup } from "../../../components/ApprovalPinPopup";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
@@ -165,7 +166,7 @@ export default function BookingDetailPage() {
             </div>
           ))}
           <div className="mt-3 flex flex-wrap gap-3">
-            <input className="min-h-12 rounded-lg border px-3" placeholder="Amount rupees" value={payRupees} onChange={(e) => setPayRupees(e.target.value)} />
+            <input className="min-h-12 rounded-lg border px-3" inputMode="decimal" placeholder="Amount rupees" value={payRupees} onChange={(e) => setPayRupees(moneyInput(e.target.value))} />
             <select className="min-h-12 rounded-lg border px-3" value={payMethod} onChange={(e) => setPayMethod(e.target.value as "cash" | "upi" | "card")}>
               <option value="cash">cash</option>
               <option value="upi">upi</option>
@@ -193,7 +194,7 @@ export default function BookingDetailPage() {
       <section className="mb-6 rounded-lg bg-white p-4 shadow">
         <h2 className="mb-3 text-2xl font-semibold">Confirmed edits</h2>
         <div className="flex flex-wrap gap-3">
-          <input className="min-h-12 rounded-lg border px-3" value={priceRupees} onChange={(e) => setPriceRupees(e.target.value)} />
+          <input className="min-h-12 rounded-lg border px-3" inputMode="decimal" value={priceRupees} onChange={(e) => setPriceRupees(moneyInput(e.target.value))} />
           <button type="button" className="min-h-12 rounded-lg bg-stone-900 px-4 text-white" onClick={() => {
             if (booking.status === "confirmed") { setApproval("price"); return; }
             const packagePerPlatePaise = rupeesToPaise(priceRupees);
@@ -202,7 +203,7 @@ export default function BookingDetailPage() {
           }}>
             Save price
           </button>
-          <input className="min-h-12 rounded-lg border px-3" value={guests} onChange={(e) => setGuests(e.target.value)} />
+          <input className="min-h-12 rounded-lg border px-3" inputMode="numeric" value={guests} onChange={(e) => setGuests(integerInput(e.target.value, 4))} />
           <button type="button" className="min-h-12 rounded-lg bg-stone-900 px-4 text-white" onClick={() => {
             if (booking.status === "confirmed") { setApproval("guests"); return; }
             void run(() => updateBookingGuests(booking.id, { guestCount: Number(guests) }));

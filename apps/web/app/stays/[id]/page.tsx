@@ -21,6 +21,7 @@ import {
 import { ApprovalPinPopup } from "../../../components/ApprovalPinPopup";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { formatDisplayDate } from "../../../lib/dates";
+import { gstinInput, isGstin, moneyInput } from "../../../lib/input";
 import { formatRupees, rupeesToPaise } from "../../../lib/money";
 import { getSessionToken } from "../../../lib/session";
 import { handleBootFailure } from "../../../lib/boot";
@@ -117,6 +118,10 @@ export default function StayFolioPage() {
             placeholder="Company GSTIN (optional)"
             defaultValue={stay.guestGstin ?? ""}
             id="guest-gstin"
+            maxLength={15}
+            onChange={(event) => {
+              event.target.value = gstinInput(event.target.value);
+            }}
           />
           <button
             type="button"
@@ -125,7 +130,12 @@ export default function StayFolioPage() {
               const input = document.getElementById(
                 "guest-gstin",
               ) as HTMLInputElement | null;
-              void updateStayGstin(stay.id, input?.value ?? "")
+              const gstin = gstinInput(input?.value ?? "");
+              if (!isGstin(gstin)) {
+                setError("Enter a 15-character GSTIN");
+                return;
+              }
+              void updateStayGstin(stay.id, gstin)
                 .then((result) => setStay(result.stay))
                 .catch((gstinError: unknown) => {
                   setError(
@@ -175,7 +185,7 @@ export default function StayFolioPage() {
         <section className="mb-4 grid gap-3 rounded-lg bg-white p-4 shadow md:grid-cols-2">
           {canPay ? (
             <div>
-              <input className="mb-2 min-h-12 w-full rounded-lg border px-3" placeholder="Advance Rs" value={advanceRupees} onChange={(e) => setAdvanceRupees(e.target.value)} />
+              <input className="mb-2 min-h-12 w-full rounded-lg border px-3" inputMode="decimal" placeholder="Advance Rs" value={advanceRupees} onChange={(e) => setAdvanceRupees(moneyInput(e.target.value))} />
               <button
                 type="button"
                 className="min-h-12 w-full rounded-lg bg-accent text-on-accent"
@@ -199,7 +209,7 @@ export default function StayFolioPage() {
           ) : null}
           <div>
             <input className="mb-2 min-h-12 w-full rounded-lg border px-3" placeholder="Extra description" value={extraName} onChange={(e) => setExtraName(e.target.value)} />
-            <input className="mb-2 min-h-12 w-full rounded-lg border px-3" placeholder="Extra Rs" value={extraRupees} onChange={(e) => setExtraRupees(e.target.value)} />
+            <input className="mb-2 min-h-12 w-full rounded-lg border px-3" inputMode="decimal" placeholder="Extra Rs" value={extraRupees} onChange={(e) => setExtraRupees(moneyInput(e.target.value))} />
             <button
               type="button"
               className="min-h-12 w-full rounded-lg bg-white shadow"
@@ -222,13 +232,13 @@ export default function StayFolioPage() {
             </button>
           </div>
           <div>
-            <input className="mb-2 min-h-12 w-full rounded-lg border px-3" placeholder="Discount Rs" value={discountRupees} onChange={(e) => setDiscountRupees(e.target.value)} />
+            <input className="mb-2 min-h-12 w-full rounded-lg border px-3" inputMode="decimal" placeholder="Discount Rs" value={discountRupees} onChange={(e) => setDiscountRupees(moneyInput(e.target.value))} />
             <button type="button" className="min-h-12 w-full rounded-lg bg-white shadow" onClick={() => setApproval("discount")}>
               Discount
             </button>
           </div>
           <div>
-            <input className="mb-2 min-h-12 w-full rounded-lg border px-3" value={checkoutDate} onChange={(e) => setCheckoutDate(e.target.value)} />
+            <input type="date" className="mb-2 min-h-12 w-full rounded-lg border px-3" value={checkoutDate} onChange={(e) => setCheckoutDate(e.target.value)} />
             <button type="button" className="min-h-12 w-full rounded-lg bg-white shadow" onClick={() => setApproval("dates")}>
               Change dates
             </button>
@@ -269,13 +279,13 @@ export default function StayFolioPage() {
           {canPay ? (
             <>
               <div>
-                <input className="mb-2 min-h-12 w-full rounded-lg border px-3" placeholder="Refund Rs" value={refundRupees} onChange={(e) => setRefundRupees(e.target.value)} />
+                <input className="mb-2 min-h-12 w-full rounded-lg border px-3" inputMode="decimal" placeholder="Refund Rs" value={refundRupees} onChange={(e) => setRefundRupees(moneyInput(e.target.value))} />
                 <button type="button" className="min-h-12 w-full rounded-lg bg-white shadow" onClick={() => setApproval("refund")}>
                   Refund
                 </button>
               </div>
               <div>
-                <input className="mb-2 min-h-12 w-full rounded-lg border px-3" placeholder="Credit note Rs" value={creditRupees} onChange={(e) => setCreditRupees(e.target.value)} />
+                <input className="mb-2 min-h-12 w-full rounded-lg border px-3" inputMode="decimal" placeholder="Credit note Rs" value={creditRupees} onChange={(e) => setCreditRupees(moneyInput(e.target.value))} />
                 <button type="button" className="min-h-12 w-full rounded-lg bg-white shadow" onClick={() => setApproval("credit")}>
                   Credit note
                 </button>

@@ -183,6 +183,52 @@ describe("table master data", () => {
     expect(newOrder.statusCode).toBe(409);
   });
 
+  it("returns open time and amount for an occupied table", async () => {
+    const token = await login("waiter", "1004");
+    const zone = await prisma.zone.findFirstOrThrow({
+      where: { code: "ground_dining" },
+    });
+    const table = await prisma.table.findFirstOrThrow({
+      where: { name: "T1", zoneId: zone.id },
+    });
+    const created = await app.inject({
+      method: "POST",
+      url: "/orders",
+      headers: { authorization: `Bearer ${token}` },
+      payload: { zoneId: zone.id, tableId: table.id },
+    });
+    expect(created.statusCode).toBe(201);
+    const orderId = (created.json() as { order: { id: string } }).order.id;
+    const dal = await prisma.menuItem.findFirstOrThrow({
+      where: { name: "Dal Tadka" },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/orders/${orderId}/items`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: { menuItemId: dal.id, quantity: 1 },
+    });
+
+    const floor = await app.inject({
+      method: "GET",
+      url: `/tables?zoneId=${zone.id}`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    const row = (
+      floor.json() as {
+        tables: Array<{
+          name: string;
+          status: string;
+          openedAt: string | null;
+          totalPaise: number | null;
+        }>;
+      }
+    ).tables.find((item) => item.name === "T1");
+    expect(row?.status).toBe("occupied");
+    expect(row?.openedAt).toBeTruthy();
+    expect(row?.totalPaise).toBeGreaterThan(0);
+  });
+
   it("forbids a waiter from writing tables", async () => {
     const token = await login("waiter", "1004");
     const zone = await prisma.zone.findFirstOrThrow({

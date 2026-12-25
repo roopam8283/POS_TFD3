@@ -2,6 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { BillPopup } from "../../../components/bill/BillPopup";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { OrderScreen } from "../../../components/order/OrderScreen";
 import { useToast } from "../../../components/Toast";
@@ -9,6 +10,7 @@ import {
   addOrderItem,
   cancelOrder,
   canTakeOrders,
+  fetchBill,
   fetchMe,
   fetchMenu,
   fetchOrder,
@@ -23,6 +25,7 @@ import {
   updateOrderItem,
   voidOrder,
   type AuthUser,
+  type BillView,
   type FloorTable,
   type MenuCategoryView,
   type OrderItemView,
@@ -53,6 +56,8 @@ export default function OrderPage() {
   const [busy, setBusy] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmVoid, setConfirmVoid] = useState(false);
+  const [bill, setBill] = useState<BillView | null>(null);
+  const [billOpen, setBillOpen] = useState(false);
 
   async function reload(orderId: string): Promise<OrderView> {
     const result = await fetchOrder(orderId);
@@ -102,6 +107,14 @@ export default function OrderPage() {
     }
   }
 
+  async function refreshOpenBill(): Promise<void> {
+    if (!billOpen || !bill) {
+      return;
+    }
+    const result = await fetchBill(bill.id);
+    setBill(result.bill);
+  }
+
   function decreaseLine(item: OrderItemView): void {
     if (!order) {
       return;
@@ -111,6 +124,7 @@ export default function OrderPage() {
         quantity: item.quantity - 1,
       });
       setOrder(result.order);
+      await refreshOpenBill();
     });
   }
 
@@ -170,6 +184,7 @@ export default function OrderPage() {
             });
             setOrder(result.order);
             setNote("");
+            await refreshOpenBill();
           });
         }}
         onDecreaseItem={(menuItemId) => {
@@ -185,6 +200,7 @@ export default function OrderPage() {
               quantity: item.quantity + 1,
             });
             setOrder(result.order);
+            await refreshOpenBill();
           });
         }}
         onDecreaseLine={decreaseLine}
@@ -233,8 +249,29 @@ export default function OrderPage() {
         onBill={() => {
           void run(async () => {
             const result = await generateBill(order.id);
-            router.push(`/bills/${result.bill.id}`);
+            setBill(result.bill);
+            setBillOpen(true);
+            const refreshed = await fetchOrder(order.id);
+            setOrder(refreshed.order);
           });
+        }}
+      />
+
+      <BillPopup
+        open={billOpen}
+        bill={bill}
+        role={user.role}
+        onBill={setBill}
+        onReload={async () => {
+          if (!bill) {
+            return;
+          }
+          const result = await fetchBill(bill.id);
+          setBill(result.bill);
+        }}
+        onClose={() => {
+          setBillOpen(false);
+          void reload(order.id);
         }}
       />
 

@@ -11,6 +11,7 @@ import {
 } from "../../../lib/api";
 import { getSessionToken } from "../../../lib/session";
 import { handleBootFailure } from "../../../lib/boot";
+import { integerInput, isPhoneNumber, phoneInput } from "../../../lib/input";
 
 export default function GuestViewSettingsPage() {
   const router = useRouter();
@@ -42,6 +43,10 @@ export default function GuestViewSettingsPage() {
 
   async function save(): Promise<void> {
     if (!settings) {
+      return;
+    }
+    if (settings.guestPhone && !isPhoneNumber(settings.guestPhone)) {
+      setError("Enter a 10-digit phone number");
       return;
     }
     try {
@@ -100,9 +105,12 @@ export default function GuestViewSettingsPage() {
           Phone number to display
           <input
             className="mt-1 min-h-12 w-full rounded border px-3"
+            inputMode="numeric"
+            maxLength={10}
+            pattern="[0-9]*"
             value={settings.guestPhone}
             onChange={(event) =>
-              setSettings({ ...settings, guestPhone: event.target.value })
+              setSettings({ ...settings, guestPhone: phoneInput(event.target.value) })
             }
           />
         </label>
@@ -121,11 +129,12 @@ export default function GuestViewSettingsPage() {
           Idle minutes before PIN lock
           <input
             className="mt-1 min-h-12 w-32 rounded border px-3"
+            inputMode="numeric"
             value={String(settings.guestIdleMinutes)}
             onChange={(event) =>
               setSettings({
                 ...settings,
-                guestIdleMinutes: Number(event.target.value) || 10,
+                guestIdleMinutes: Number(integerInput(event.target.value, 3)) || 10,
               })
             }
           />
