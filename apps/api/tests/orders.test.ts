@@ -325,7 +325,7 @@ describe("orders", () => {
     expect(events.length).toBeGreaterThanOrEqual(2);
   });
 
-  it("requires a reason to reduce a sent item and writes audit_log", async () => {
+  it("lets a waiter reduce a sent item and writes audit_log", async () => {
     const token = await login("waiter", "1004");
     const zone = await prisma.zone.findFirstOrThrow({
       where: { code: "banquet" },
@@ -356,43 +356,27 @@ describe("orders", () => {
       headers: { authorization: `Bearer ${token}` },
     });
 
-    const missingReason = await app.inject({
+    const reduced = await app.inject({
       method: "PATCH",
       url: `/orders/${orderId}/items/${itemId}`,
       headers: { authorization: `Bearer ${token}` },
       payload: { quantity: 1 },
     });
-    expect(missingReason.statusCode).toBe(400);
-
-    const staffResponse = await app.inject({ method: "GET", url: "/auth/staff" });
-    const manager = (
-      staffResponse.json() as { staff: Array<{ id: string; role: string }> }
-    ).staff.find((row) => row.role === "manager");
-    const reduced = await app.inject({
-      method: "PATCH",
-      url: `/orders/${orderId}/items/${itemId}`,
-      headers: { authorization: `Bearer ${token}` },
-      payload: {
-        quantity: 1,
-        reason: "Guest changed mind",
-        approverUserId: manager?.id,
-        managerPin: "1002",
-      },
-    });
     expect(reduced.statusCode).toBe(200);
+    expect((reduced.json() as OrderBody).order.items[0]?.quantity).toBe(1);
     const audit = await prisma.auditLog.findFirst({
-      where: { action: "order_item_void", entityId: itemId },
+      where: { action: "order_sent_item_changed", entityId: itemId },
     });
     expect(audit).not.toBeNull();
     expect(audit?.actorUserId).toBeTruthy();
     expect(audit?.detail).toMatchObject({
-      reason: "Guest changed mind",
-      oldValues: { quantity: 2 },
-      newValues: { quantity: 1 },
+      reason: "Removed by staff",
+      oldQuantity: 2,
+      newQuantity: 1,
     });
   });
 
-  it("requires manager approval to delete a sent item", async () => {
+  it("lets a waiter delete a sent item without a manager PIN", async () => {
     const token = await login("waiter", "1004");
     const zone = await prisma.zone.findFirstOrThrow({
       where: { code: "outdoor_stall" },
@@ -421,39 +405,65 @@ describe("orders", () => {
       headers: { authorization: `Bearer ${token}` },
     });
 
-    const denied = await app.inject({
-      method: "DELETE",
-      url: `/orders/${orderId}/items/${itemId}`,
-      headers: { authorization: `Bearer ${token}` },
-      payload: { reason: "Guest cancelled the plate" },
-    });
-    expect(denied.statusCode).toBe(403);
-
-    const staffResponse = await app.inject({ method: "GET", url: "/auth/staff" });
-    const manager = (
-      staffResponse.json() as { staff: Array<{ id: string; role: string }> }
-    ).staff.find((row) => row.role === "manager");
     const removed = await app.inject({
       method: "DELETE",
       url: `/orders/${orderId}/items/${itemId}`,
       headers: { authorization: `Bearer ${token}` },
-      payload: {
-        reason: "Guest cancelled the plate",
-        approverUserId: manager?.id,
-        managerPin: "1002",
-      },
     });
     expect(removed.statusCode).toBe(200);
     expect((removed.json() as OrderBody).order.items).toHaveLength(0);
     const audit = await prisma.auditLog.findFirst({
-      where: { action: "order_item_void", entityId: itemId },
+      where: { action: "order_sent_item_changed", entityId: itemId },
       orderBy: { createdAt: "desc" },
     });
     expect(audit).not.toBeNull();
     expect(audit?.detail).toMatchObject({
-      reason: "Guest cancelled the plate",
-      oldValues: { quantity: 2 },
-      newValues: { quantity: 0 },
+      reason: "Removed by staff",
+      oldQuantity: 2,
+      newQuantity: 0,
+    });
+  });
+
+  it("lets a waiter void a sent unpaid order without a manager PIN", async () => {
+    const token = await login("waiter", "1004");
+    const zone = await prisma.zone.findFirstOrThrow({
+      where: { code: "outdoor_stall" },
+    });
+    const created = await app.inject({
+      method: "POST",
+      url: "/orders",
+      headers: { authorization: `Bearer ${token}` },
+      payload: { zoneId: zone.id },
+    });
+    const orderId = (created.json() as OrderBody).order.id;
+    const chai = await prisma.menuItem.findFirstOrThrow({
+      where: { name: "Masala Chai" },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/orders/${orderId}/items`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: { menuItemId: chai.id, quantity: 1 },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/orders/${orderId}/send`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    const voided = await app.inject({
+      method: "POST",
+      url: `/orders/${orderId}/void`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: {},
+    });
+    expect(voided.statusCode).toBe(200);
+    expect((voided.json() as OrderBody).order.status).toBe("void");
+    const audit = await prisma.auditLog.findFirst({
+      where: { action: "order_void", entityId: orderId },
+    });
+    expect(audit).not.toBeNull();
+    expect(audit?.detail).toMatchObject({
+      reason: "Voided by staff",
     });
   });
 
@@ -510,19 +520,11 @@ describe("orders", () => {
       headers: { authorization: `Bearer ${cashier}` },
     });
 
-    const staffResponse = await app.inject({ method: "GET", url: "/auth/staff" });
-    const manager = (
-      staffResponse.json() as { staff: Array<{ id: string; role: string }> }
-    ).staff.find((row) => row.role === "manager");
     const denied = await app.inject({
       method: "POST",
       url: `/orders/${orderId}/void`,
       headers: { authorization: `Bearer ${waiter}` },
-      payload: {
-        reason: "Too late",
-        approverUserId: manager?.id,
-        managerPin: "1002",
-      },
+      payload: {},
     });
     expect(denied.statusCode).toBe(409);
     const audit = await prisma.auditLog.findFirst({

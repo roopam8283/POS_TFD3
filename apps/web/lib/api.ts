@@ -400,6 +400,7 @@ export type OrderView = {
   roomId: string | null;
   stayId: string | null;
   roomNumber: string | null;
+  openedByUserId: string;
   orderNumber: string;
   guestName: string | null;
   status: string;
@@ -822,13 +823,10 @@ export function openCashDrawer(body: {
   });
 }
 
-export function voidOrder(
-  orderId: string,
-  body: { reason: string; approverUserId: string; managerPin: string },
-): Promise<{ order: OrderView }> {
+export function voidOrder(orderId: string): Promise<{ order: OrderView }> {
   return apiRequest(`/orders/${orderId}/void`, {
     method: "POST",
-    body: JSON.stringify(body),
+    body: JSON.stringify({}),
   });
 }
 
