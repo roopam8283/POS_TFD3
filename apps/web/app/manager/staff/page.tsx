@@ -14,7 +14,9 @@ import {
   resetOwnerStaffPin,
   type OwnerStaffMember,
 } from "../../../lib/api";
+import { PinDots, PinPad } from "../../../components/PinPad";
 import { clearSessionToken, getSessionToken } from "../../../lib/session";
+import { handleBootFailure } from "../../../lib/boot";
 
 const ROLES = [
   "owner",
@@ -64,9 +66,8 @@ export default function StaffPinsPage() {
         setOwnerId(me.user.id);
         await loadStaff();
         setReady(true);
-      } catch {
-        clearSessionToken();
-        router.replace("/");
+      } catch (bootError) {
+        handleBootFailure(bootError, router, setError);
       }
     }
 
@@ -135,14 +136,14 @@ export default function StaffPinsPage() {
 
   if (!ready) {
     return (
-      <main className="min-h-screen bg-stone-100 p-6">
+      <main className="min-h-screen bg-canvas p-6">
         <p className="text-lg">Loading…</p>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-stone-100 p-6">
+    <main className="min-h-screen bg-canvas p-6">
       <div className="mb-6 flex items-center justify-between gap-4">
         <h1 className="text-3xl font-semibold">Staff and PINs</h1>
         <div className="flex gap-3">
@@ -155,7 +156,7 @@ export default function StaffPinsPage() {
           </button>
           <button
             type="button"
-            className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+            className="min-h-14 rounded-lg bg-accent px-6 text-lg text-on-accent"
             onClick={() => {
               void handleLogout();
             }}
@@ -200,7 +201,7 @@ export default function StaffPinsPage() {
         </div>
         <button
           type="button"
-          className="mt-4 min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+          className="mt-4 min-h-14 rounded-lg bg-accent px-6 text-lg text-on-accent"
           onClick={() => startAction({ type: "create" })}
         >
           Add staff
@@ -266,17 +267,14 @@ export default function StaffPinsPage() {
       </div>
 
       {pending ? (
-        <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/40 p-4">
+        <div className="fixed inset-0 z-20 flex items-end justify-center overflow-y-auto bg-black/40 p-4 sm:items-center">
           <div className="w-full max-w-md rounded-lg bg-white p-5 shadow">
             <h2 className="mb-4 text-2xl font-semibold">Confirm with your PIN</h2>
-            <input
-              className="mb-4 min-h-12 w-full rounded-lg border px-3 text-lg"
-              placeholder="Owner PIN"
-              type="password"
-              inputMode="numeric"
-              value={ownerPin}
-              onChange={(event) => setOwnerPin(event.target.value)}
-            />
+            <p className="mb-2 text-lg">Owner PIN</p>
+            <PinDots value={ownerPin} />
+            <div className="mb-4 flex justify-center">
+              <PinPad value={ownerPin} onChange={setOwnerPin} />
+            </div>
             <div className="flex gap-2">
               <button
                 type="button"
@@ -290,7 +288,7 @@ export default function StaffPinsPage() {
               </button>
               <button
                 type="button"
-                className="min-h-12 flex-1 rounded-lg bg-stone-900 text-lg text-white"
+                className="min-h-12 flex-1 rounded-lg bg-accent text-lg text-on-accent"
                 onClick={() => {
                   void confirmAction();
                 }}

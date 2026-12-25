@@ -17,6 +17,7 @@ import {
   type Zone,
 } from "../../../lib/api";
 import { clearSessionToken, getSessionToken } from "../../../lib/session";
+import { handleBootFailure } from "../../../lib/boot";
 
 type FormState = {
   id: string | null;
@@ -69,9 +70,8 @@ export default function ManagerTablesPage() {
         setBulkZoneId(firstZone);
         await loadTables();
         setReady(true);
-      } catch {
-        clearSessionToken();
-        router.replace("/");
+      } catch (bootError) {
+        handleBootFailure(bootError, router, setError);
       }
     }
 
@@ -147,14 +147,14 @@ export default function ManagerTablesPage() {
 
   if (!ready) {
     return (
-      <main className="min-h-screen bg-stone-100 p-6">
+      <main className="min-h-screen bg-canvas p-6">
         <p className="text-lg">Loading…</p>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-stone-100 p-6">
+    <main className="min-h-screen bg-canvas p-6">
       <div className="mb-6 flex items-center justify-between gap-4">
         <h1 className="text-3xl font-semibold">Table setup</h1>
         <div className="flex gap-3">
@@ -167,7 +167,7 @@ export default function ManagerTablesPage() {
           </button>
           <button
             type="button"
-            className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+            className="min-h-14 rounded-lg bg-accent px-6 text-lg text-on-accent"
             onClick={() => {
               void handleLogout();
             }}
@@ -209,7 +209,7 @@ export default function ManagerTablesPage() {
         </div>
         <button
           type="button"
-          className="mt-4 min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+          className="mt-4 min-h-14 rounded-lg bg-accent px-6 text-lg text-on-accent"
           onClick={() => {
             void handleSave();
           }}
@@ -260,7 +260,7 @@ export default function ManagerTablesPage() {
         </div>
         <button
           type="button"
-          className="mt-4 min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+          className="mt-4 min-h-14 rounded-lg bg-accent px-6 text-lg text-on-accent"
           onClick={() => {
             void handleBulk();
           }}

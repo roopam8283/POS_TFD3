@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PinDots, PinPad } from "../../components/PinPad";
+import { StatusBadge } from "../../components/StatusBadge";
 import {
   canShowRooms,
   fetchGuestRooms,
@@ -11,6 +13,8 @@ import {
   type GuestRoomTypeView,
   type GuestViewSettings,
 } from "../../lib/api";
+import { handleBootFailure } from "../../lib/boot";
+import { errorMessage } from "../../lib/errors";
 import {
   formatGuestPrice,
   guestLabels,
@@ -20,25 +24,32 @@ import {
   canLeaveGuestMode,
   homeForRole,
   idleExpired,
-  writeGuestModeFlag,
+  writeGuestModeActive,
 } from "../../lib/guest-mode";
-import { clearSessionToken, getSessionToken } from "../../lib/session";
-
-const PIN_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "⌫"];
+import { getSessionToken } from "../../lib/session";
 
 function PhotoSlide({ photoId, caption }: { photoId: string; caption: string }) {
   const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let objectUrl: string | null = null;
     let cancelled = false;
-    void fetchRoomPhotoBlob(photoId).then((blob) => {
-      if (cancelled) {
-        return;
-      }
-      objectUrl = URL.createObjectURL(blob);
-      setUrl(objectUrl);
-    });
+    setFailed(false);
+    setUrl(null);
+    void fetchRoomPhotoBlob(photoId)
+      .then((blob) => {
+        if (cancelled) {
+          return;
+        }
+        objectUrl = URL.createObjectURL(blob);
+        setUrl(objectUrl);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFailed(true);
+        }
+      });
     return () => {
       cancelled = true;
       if (objectUrl) {
@@ -47,6 +58,13 @@ function PhotoSlide({ photoId, caption }: { photoId: string; caption: string }) 
     };
   }, [photoId]);
 
+  if (failed) {
+    return (
+      <div className="flex h-full min-h-64 w-full items-center justify-center bg-stone-800 text-xl">
+        Photo unavailable
+      </div>
+    );
+  }
   if (!url) {
     return <div className="h-full min-h-64 w-full bg-stone-800" />;
   }
@@ -55,7 +73,7 @@ function PhotoSlide({ photoId, caption }: { photoId: string; caption: string }) 
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={url}
-        alt={caption}
+        alt={caption || "Room photo"}
         className="h-full max-h-[70vh] w-full object-cover"
       />
       {caption ? (
@@ -80,6 +98,7 @@ export default function GuestRoomsPage() {
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState(false);
   const lastActivity = useRef(Date.now());
   const labels = guestLabels(lang);
   const current = roomTypes[typeIndex] ?? null;
@@ -91,7 +110,7 @@ export default function GuestRoomsPage() {
   }, []);
 
   useEffect(() => {
-    writeGuestModeFlag(window.sessionStorage, true);
+    writeGuestModeActive(true);
     history.replaceState({ guestMode: true }, "", "/guest-rooms");
     history.pushState({ guestMode: true }, "", "/guest-rooms");
 
@@ -107,14 +126,14 @@ export default function GuestRoomsPage() {
   useEffect(() => {
     async function boot(): Promise<void> {
       if (!getSessionToken()) {
-        writeGuestModeFlag(window.sessionStorage, false);
+        writeGuestModeActive(false);
         router.replace("/");
         return;
       }
       try {
         const me = await fetchMe();
         if (!canShowRooms(me.user.role)) {
-          writeGuestModeFlag(window.sessionStorage, false);
+          writeGuestModeActive(false);
           router.replace("/menu");
           return;
         }
@@ -123,10 +142,9 @@ export default function GuestRoomsPage() {
         setSettings(catalog.settings);
         setRoomTypes(catalog.roomTypes);
         setReady(true);
-      } catch {
-        writeGuestModeFlag(window.sessionStorage, false);
-        clearSessionToken();
-        router.replace("/");
+      } catch (bootError) {
+        handleBootFailure(bootError, router, setError);
+        setReady(true);
       }
     }
     void boot();
@@ -166,42 +184,38 @@ export default function GuestRoomsPage() {
   }, [current, labels]);
 
   async function handleUnlock(): Promise<void> {
+    if (busy) {
+      return;
+    }
+    setBusy(true);
     try {
       await unlockGuestMode(pin);
       if (!canLeaveGuestMode(true)) {
         return;
       }
-      writeGuestModeFlag(window.sessionStorage, false);
+      writeGuestModeActive(false);
       setIdleLocked(false);
       router.replace(homeForRole(role));
     } catch (unlockError) {
       setPin("");
-      setError(
-        unlockError instanceof Error ? unlockError.message : "Invalid PIN",
-      );
+      setError(errorMessage(unlockError, "Invalid PIN"));
+    } finally {
+      setBusy(false);
     }
   }
 
-  function pressKey(key: string): void {
-    markActivity();
-    setError("");
-    if (key === "C") {
-      setPin("");
-      return;
-    }
-    if (key === "⌫") {
-      setPin((currentPin) => currentPin.slice(0, -1));
-      return;
-    }
-    setPin((currentPin) =>
-      currentPin.length >= 12 ? currentPin : currentPin + key,
-    );
-  }
-
-  if (!ready || !settings) {
+  if (!ready) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-stone-950 text-white">
         <p className="text-2xl">Loading…</p>
+      </main>
+    );
+  }
+
+  if (!settings) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-stone-950 p-6 text-white">
+        <p className="text-xl">{error || "Could not load rooms."}</p>
       </main>
     );
   }
@@ -232,29 +246,34 @@ export default function GuestRoomsPage() {
         </div>
       </div>
 
-      {settings.guestNotice || settings.guestPhone ? (
-        <p className="px-4 pb-3 text-lg text-stone-200">
-          {[settings.guestNotice, settings.guestPhone].filter(Boolean).join(" · ")}
-        </p>
+      {settings.guestNotice ? (
+        <p className="px-4 pb-1 text-lg text-stone-200">{settings.guestNotice}</p>
+      ) : null}
+      {settings.guestPhone ? (
+        <p className="px-4 pb-3 text-lg text-stone-200">{settings.guestPhone}</p>
       ) : null}
 
-      <div className="flex gap-3 overflow-x-auto px-4 pb-4">
-        {roomTypes.map((roomType, index) => (
-          <button
-            key={roomType.id}
-            type="button"
-            className={`min-h-14 shrink-0 rounded-lg px-5 text-lg ${
-              index === typeIndex ? "bg-white text-stone-900" : "bg-stone-800"
-            }`}
-            onClick={() => {
-              setTypeIndex(index);
-              setPhotoIndex(0);
-            }}
-          >
-            {roomType.name}
-          </button>
-        ))}
-      </div>
+      {roomTypes.length === 0 ? (
+        <p className="px-4 text-xl">No rooms to show.</p>
+      ) : (
+        <div className="flex gap-3 overflow-x-auto px-4 pb-4">
+          {roomTypes.map((roomType, index) => (
+            <button
+              key={roomType.id}
+              type="button"
+              className={`min-h-14 shrink-0 rounded-lg px-5 text-lg ${
+                index === typeIndex ? "bg-white text-stone-900" : "bg-stone-800"
+              }`}
+              onClick={() => {
+                setTypeIndex(index);
+                setPhotoIndex(0);
+              }}
+            >
+              {roomType.name}
+            </button>
+          ))}
+        </div>
+      )}
 
       {current ? (
         <section className="grid gap-4 px-4 pb-8 lg:grid-cols-[2fr_1fr]">
@@ -267,7 +286,10 @@ export default function GuestRoomsPage() {
               </div>
             )}
             {photos.length > 1 ? (
-              <div className="flex justify-between gap-3 p-3">
+              <div className="flex items-center justify-between gap-3 p-3">
+                <p className="min-w-16 text-center text-lg">
+                  {photoIndex + 1} / {photos.length}
+                </p>
                 <button
                   type="button"
                   className="min-h-14 flex-1 rounded-lg bg-stone-800 text-xl"
@@ -300,7 +322,7 @@ export default function GuestRoomsPage() {
               <p className="mt-3 text-xl text-stone-200">{current.description}</p>
             ) : null}
             {current.price ? (
-              <p className="mt-4 text-3xl">
+              <p className="mt-4 text-5xl font-semibold">
                 {formatGuestPrice(
                   current.price.minPaise,
                   current.price.maxPaise,
@@ -316,16 +338,19 @@ export default function GuestRoomsPage() {
               {labels.maxGuests}: {current.maxGuests}
             </p>
             {current.availability ? (
-              <p className="mt-3 text-2xl">
-                {badgeLabel}
+              <div className="mt-3 flex flex-wrap items-center gap-3 text-3xl">
+                <StatusBadge
+                  status={current.availability.badge}
+                  label={badgeLabel}
+                />
                 {current.availability.freeCount !== null
-                  ? ` · ${current.availability.freeCount} ${
+                  ? `${current.availability.freeCount} ${
                       current.availability.freeCount === 1
                         ? labels.roomFree
                         : labels.roomsFree
                     }`
-                  : ""}
-              </p>
+                  : null}
+              </div>
             ) : null}
             {current.amenities.length > 0 ? (
               <div className="mt-4">
@@ -343,31 +368,27 @@ export default function GuestRoomsPage() {
       ) : null}
 
       {pinOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
-          <div className="w-full max-w-sm rounded-xl bg-white p-5 text-stone-900">
+        <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-black/80 p-4 sm:items-center">
+          <div className="my-4 w-full max-w-sm rounded-xl bg-white p-5 text-stone-900">
             <p className="mb-3 text-center text-xl">{labels.enterPin}</p>
-            <p className="mb-4 min-h-10 text-center text-4xl tracking-[0.4em]">
-              {pin.replace(/./g, "•")}
-            </p>
+            <PinDots value={pin} />
             {error ? (
               <p className="mb-3 text-center text-lg text-red-700">{error}</p>
             ) : null}
-            <div className="grid grid-cols-3 gap-3">
-              {PIN_KEYS.map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  className="min-h-16 rounded-lg bg-stone-100 text-2xl"
-                  onClick={() => pressKey(key)}
-                >
-                  {key}
-                </button>
-              ))}
+            <div className="flex justify-center">
+              <PinPad
+                value={pin}
+                onChange={(next) => {
+                  markActivity();
+                  setError("");
+                  setPin(next);
+                }}
+              />
             </div>
             <button
               type="button"
               className="mt-4 min-h-16 w-full rounded-lg bg-stone-900 text-xl text-white disabled:bg-stone-400"
-              disabled={pin.length < 4}
+              disabled={pin.length < 4 || busy}
               onClick={() => {
                 void handleUnlock();
               }}
@@ -377,7 +398,7 @@ export default function GuestRoomsPage() {
             {idleLocked ? null : (
               <button
                 type="button"
-                className="mt-3 min-h-14 w-full rounded-lg bg-stone-100 text-lg"
+                className="mt-3 min-h-14 w-full rounded-lg bg-canvas text-lg"
                 onClick={() => {
                   setPinOpen(false);
                   setPin("");

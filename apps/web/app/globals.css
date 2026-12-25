@@ -1,3 +1,103 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+:root {
+  --accent: #9b1b30;
+  --on-accent: #ffffff;
+  --bg: #f6f1ea;
+  --surface: #ffffff;
+  --surface-2: #efe7dc;
+  --ink: #1c1917;
+  --muted: #57534e;
+  --line: #e7e0d6;
+  --danger: #b91c1c;
+  --ok: #166534;
+  --warn: #b45309;
+  --shadow: 0 1px 2px rgb(28 25 23 / 0.08);
+  --radius: 12px;
+  --space: 16px;
+  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+[data-theme="dark"] {
+  --bg: #1c1917;
+  --surface: #292524;
+  --surface-2: #44403c;
+  --ink: #fafaf9;
+  --muted: #d6d3d1;
+  --line: #57534e;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+}
+
+input,
+select,
+textarea {
+  font-size: 16px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.bg-stone-100,
+.bg-stone-50 {
+  background-color: var(--bg);
+}
+
+.bg-white {
+  background-color: var(--surface);
+}
+
+.text-stone-600,
+.text-stone-500,
+.text-stone-700 {
+  color: var(--muted);
+}
+
+.text-stone-900 {
+  color: var(--ink);
+}
+
+.border-stone-200 {
+  border-color: var(--line);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  .no-print,
+  header,
+  nav {
+    display: none !important;
+  }
+
+  body {
+    background: white !important;
+    color: black !important;
+  }
+
+  main {
+    padding: 0 !important;
+    background: white !important;
+  }
+}

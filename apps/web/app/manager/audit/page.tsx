@@ -10,7 +10,10 @@ import {
   type AuditEntry,
   type StaffMember,
 } from "../../../lib/api";
-import { clearSessionToken, getSessionToken } from "../../../lib/session";
+import { List } from "../../../components/List";
+import { formatDisplayDateTime } from "../../../lib/dates";
+import { getSessionToken } from "../../../lib/session";
+import { handleBootFailure } from "../../../lib/boot";
 
 export default function AuditLogPage() {
   const router = useRouter();
@@ -47,16 +50,15 @@ export default function AuditLogPage() {
         const staffList = await fetchStaff();
         setStaff(staffList.staff);
         await load();
-      } catch {
-        clearSessionToken();
-        router.replace("/");
+      } catch (bootError) {
+        handleBootFailure(bootError, router, setError);
       }
     }
     void boot();
   }, [router]);
 
   return (
-    <main className="min-h-screen bg-stone-100 p-6">
+    <main className="min-h-screen bg-canvas p-6">
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-3xl font-semibold">Audit log</h1>
         <button
@@ -113,16 +115,18 @@ export default function AuditLogPage() {
       >
         Filter
       </button>
-      <div className="space-y-2">
-        {entries.map((entry) => (
+      <List
+        items={entries}
+        empty="No audit entries match these filters."
+        renderItem={(entry) => (
           <div key={entry.id} className="rounded-lg bg-white p-3 shadow">
             <p className="text-lg">
               {entry.action} · {entry.actor?.name ?? "System"}
             </p>
-            <p className="text-stone-600">{entry.createdAt}</p>
+            <p className="text-stone-600">{formatDisplayDateTime(entry.createdAt)}</p>
           </div>
-        ))}
-      </div>
+        )}
+      />
     </main>
   );
 }

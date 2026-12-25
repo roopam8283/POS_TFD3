@@ -10,7 +10,10 @@ import {
   type MenuCategoryView,
   type Zone,
 } from "../../lib/api";
-import { paiseToRupees } from "../../lib/money";
+import { handleBootFailure } from "../../lib/boot";
+import { errorMessage } from "../../lib/errors";
+import { formatRupees } from "../../lib/money";
+import { applyKitchenThemeIfNeeded } from "../../lib/theme";
 import { clearSessionToken, getSessionToken } from "../../lib/session";
 
 export default function MenuPage() {
@@ -19,6 +22,7 @@ export default function MenuPage() {
   const [zoneId, setZoneId] = useState("");
   const [categories, setCategories] = useState<MenuCategoryView[]>([]);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function boot(): Promise<void> {
@@ -27,16 +31,18 @@ export default function MenuPage() {
         return;
       }
       try {
-        await fetchMe();
+        const me = await fetchMe();
+        applyKitchenThemeIfNeeded(me.user.role);
         const zoneList = await fetchZones();
         setZones(zoneList.zones);
         const firstZone = zoneList.zones[0];
         if (firstZone) {
           setZoneId(firstZone.id);
         }
-      } catch {
-        clearSessionToken();
-        router.replace("/");
+      } catch (bootError) {
+        handleBootFailure(bootError, router, setError);
+      } finally {
+        setLoading(false);
       }
     }
 
@@ -53,9 +59,7 @@ export default function MenuPage() {
         setCategories(menu.categories);
         setError("");
       } catch (menuError) {
-        setError(
-          menuError instanceof Error ? menuError.message : "Could not load menu",
-        );
+        setError(errorMessage(menuError, "Could not load menu"));
       }
     }
 
@@ -72,15 +76,21 @@ export default function MenuPage() {
     router.replace("/");
   }
 
+  if (loading) {
+    return (
+      <main className="min-h-screen bg-canvas p-6">
+        <p className="text-lg">Loading…</p>
+      </main>
+    );
+  }
+
   return (
-    <main className="min-h-screen bg-stone-100 p-6">
-      <div className="mb-6 flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-semibold">Menu</h1>
-        </div>
+    <main className="min-h-screen bg-canvas p-4 sm:p-6">
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-3xl font-semibold">Menu</h1>
         <button
           type="button"
-          className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+          className="min-h-14 rounded-lg bg-accent px-6 text-lg text-on-accent"
           onClick={() => {
             void handleLogout();
           }}
@@ -96,7 +106,7 @@ export default function MenuPage() {
             type="button"
             className={`min-h-14 rounded-lg px-5 text-lg ${
               zone.id === zoneId
-                ? "bg-stone-900 text-white"
+                ? "bg-accent text-on-accent"
                 : "bg-white text-stone-900 shadow"
             }`}
             onClick={() => setZoneId(zone.id)}
@@ -108,31 +118,39 @@ export default function MenuPage() {
 
       {error ? <p className="mb-4 text-lg text-red-700">{error}</p> : null}
 
-      <div className="space-y-8">
-        {categories.map((category) => (
-          <section key={category.id}>
-            <h2 className="mb-3 text-2xl font-semibold">{category.name}</h2>
-            <div className="grid gap-3 md:grid-cols-2">
-              {category.items.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex min-h-20 items-center justify-between rounded-lg bg-white p-4 shadow"
-                >
-                  <div>
-                    <p className="text-xl font-medium">{item.name}</p>
-                    {item.isSoldOut ? (
-                      <p className="text-lg font-semibold text-red-700">
-                        Sold out
-                      </p>
-                    ) : null}
-                  </div>
-                  <p className="text-xl">₹{paiseToRupees(item.pricePaise)}</p>
+      {categories.length === 0 ? (
+        <p className="text-lg text-stone-600">No menu items in this zone.</p>
+      ) : (
+        <div className="space-y-8">
+          {categories.map((category) => (
+            <section key={category.id}>
+              <h2 className="mb-3 text-2xl font-semibold">{category.name}</h2>
+              {category.items.length === 0 ? (
+                <p className="text-lg text-stone-600">No items in this category.</p>
+              ) : (
+                <div className="grid gap-3 md:grid-cols-2">
+                  {category.items.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex min-h-20 items-center justify-between rounded-lg bg-white p-4 shadow"
+                    >
+                      <div>
+                        <p className="text-xl font-medium">{item.name}</p>
+                        {item.isSoldOut ? (
+                          <p className="text-lg font-semibold text-red-700">
+                            Sold out
+                          </p>
+                        ) : null}
+                      </div>
+                      <p className="text-xl">{formatRupees(item.pricePaise)}</p>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          </section>
-        ))}
-      </div>
+              )}
+            </section>
+          ))}
+        </div>
+      )}
     </main>
   );
 }

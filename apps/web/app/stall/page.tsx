@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { StatusBadge } from "../../components/StatusBadge";
 import {
   canTakeOrders,
   createOrder,
@@ -11,7 +12,9 @@ import {
   logout,
   type OrderView,
 } from "../../lib/api";
-import { paiseToRupees } from "../../lib/money";
+import { handleBootFailure } from "../../lib/boot";
+import { errorMessage } from "../../lib/errors";
+import { formatRupees } from "../../lib/money";
 import { clearSessionToken, getSessionToken } from "../../lib/session";
 
 export default function StallPage() {
@@ -19,6 +22,8 @@ export default function StallPage() {
   const [orders, setOrders] = useState<OrderView[]>([]);
   const [zoneId, setZoneId] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
 
   async function loadOrders(stallZoneId: string): Promise<void> {
     const result = await fetchOrders(stallZoneId);
@@ -45,9 +50,10 @@ export default function StallPage() {
         }
         setZoneId(stall.id);
         await loadOrders(stall.id);
-      } catch {
-        clearSessionToken();
-        router.replace("/");
+      } catch (bootError) {
+        handleBootFailure(bootError, router, setError);
+      } finally {
+        setLoading(false);
       }
     }
 
@@ -55,13 +61,17 @@ export default function StallPage() {
   }, [router]);
 
   async function startOrder(): Promise<void> {
+    if (busy || !zoneId) {
+      return;
+    }
+    setBusy(true);
     try {
       const created = await createOrder({ zoneId });
       router.push(`/orders/${created.order.id}`);
     } catch (startError) {
-      setError(
-        startError instanceof Error ? startError.message : "Could not start order",
-      );
+      setError(errorMessage(startError, "Could not start order"));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -75,13 +85,19 @@ export default function StallPage() {
     router.replace("/");
   }
 
+  if (loading) {
+    return (
+      <main className="min-h-screen bg-canvas p-6">
+        <p className="text-lg">Loading…</p>
+      </main>
+    );
+  }
+
   return (
-    <main className="min-h-screen bg-stone-100 p-6">
-      <div className="mb-6 flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-semibold">Stall counter</h1>
-        </div>
-        <div className="flex gap-3">
+    <main className="min-h-screen bg-canvas p-4 sm:p-6">
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-3xl font-semibold">Stall counter</h1>
+        <div className="flex flex-wrap gap-3">
           <button
             type="button"
             className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
@@ -91,7 +107,7 @@ export default function StallPage() {
           </button>
           <button
             type="button"
-            className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+            className="min-h-14 rounded-lg bg-accent px-6 text-lg text-on-accent"
             onClick={() => {
               void handleLogout();
             }}
@@ -105,29 +121,35 @@ export default function StallPage() {
 
       <button
         type="button"
-        className="mb-6 min-h-16 w-full rounded-lg bg-stone-900 text-xl text-white"
+        className="mb-6 min-h-16 w-full rounded-lg bg-stone-900 text-xl text-white disabled:bg-stone-400"
+        disabled={busy}
         onClick={() => {
           void startOrder();
         }}
       >
-        New stall order
+        {busy ? "Starting…" : "New stall order"}
       </button>
 
-      <div className="space-y-3">
-        {orders.map((order) => (
-          <button
-            key={order.id}
-            type="button"
-            className="flex min-h-20 w-full items-center justify-between rounded-lg bg-white p-4 text-left shadow"
-            onClick={() => router.push(`/orders/${order.id}`)}
-          >
-            <span className="text-xl">Order {order.orderNumber}</span>
-            <span className="text-lg">
-              {order.status} · ₹{paiseToRupees(order.totals.totalPaise)}
-            </span>
-          </button>
-        ))}
-      </div>
+      {orders.length === 0 ? (
+        <p className="text-lg text-stone-600">No open stall orders.</p>
+      ) : (
+        <div className="space-y-3">
+          {orders.map((order) => (
+            <button
+              key={order.id}
+              type="button"
+              className="flex min-h-20 w-full items-center justify-between gap-3 rounded-lg bg-white p-4 text-left shadow"
+              onClick={() => router.push(`/orders/${order.id}`)}
+            >
+              <span className="text-xl">Order {order.orderNumber}</span>
+              <span className="flex items-center gap-3 text-lg">
+                <StatusBadge status={order.status} />
+                {formatRupees(order.totals.totalPaise)}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
     </main>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { fetchStaff, type StaffMember } from "../lib/api";
+import { PinDots, PinPad } from "./PinPad";
 
 type ApprovalPinPopupProps = {
   open: boolean;
@@ -19,11 +20,13 @@ export function ApprovalPinPopup({
   const [approvers, setApprovers] = useState<StaffMember[]>([]);
   const [approverUserId, setApproverUserId] = useState("");
   const [managerPin, setManagerPin] = useState("");
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!open) {
       return;
     }
+    setBusy(false);
     void fetchStaff().then((result) => {
       const managers = result.staff.filter(
         (member) => member.role === "owner" || member.role === "manager",
@@ -39,11 +42,14 @@ export function ApprovalPinPopup({
   }
 
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-md rounded-lg bg-white p-5 shadow">
+    <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-black/40 p-4 sm:items-center no-print">
+      <div className="my-4 w-full max-w-md rounded-card bg-surface p-5 shadow-card">
         <h2 className="mb-4 text-2xl font-semibold">{title}</h2>
-        <label className="mb-2 block text-lg">Approver</label>
+        <label className="mb-2 block text-lg" htmlFor="approver">
+          Approver
+        </label>
         <select
+          id="approver"
           className="mb-3 min-h-12 w-full rounded-lg border px-3 text-lg"
           value={approverUserId}
           onChange={(event) => setApproverUserId(event.target.value)}
@@ -54,25 +60,28 @@ export function ApprovalPinPopup({
             </option>
           ))}
         </select>
-        <input
-          className="mb-4 min-h-12 w-full rounded-lg border px-3 text-lg"
-          placeholder="Manager PIN"
-          type="password"
-          value={managerPin}
-          onChange={(event) => setManagerPin(event.target.value)}
-        />
-        <div className="flex gap-2">
+        <p className="mb-2 text-lg">Manager PIN</p>
+        <PinDots value={managerPin} />
+        <div className="flex justify-center">
+          <PinPad value={managerPin} onChange={setManagerPin} />
+        </div>
+        <div className="mt-4 flex gap-3">
           <button
             type="button"
-            className="min-h-12 flex-1 rounded-lg bg-stone-200 text-lg"
+            className="min-h-12 flex-1 rounded-card bg-surface-2 text-lg"
             onClick={onCancel}
+            disabled={busy}
           >
             Cancel
           </button>
           <button
             type="button"
-            className="min-h-12 flex-1 rounded-lg bg-stone-900 text-lg text-white"
-            onClick={() => onApprove({ approverUserId, managerPin })}
+            className="min-h-12 flex-1 rounded-card bg-accent text-lg text-on-accent disabled:opacity-50"
+            disabled={busy || managerPin.length < 4}
+            onClick={() => {
+              setBusy(true);
+              onApprove({ approverUserId, managerPin });
+            }}
           >
             Approve
           </button>

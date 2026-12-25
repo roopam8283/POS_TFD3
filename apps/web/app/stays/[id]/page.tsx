@@ -19,8 +19,11 @@ import {
   type StayView,
 } from "../../../lib/api";
 import { ApprovalPinPopup } from "../../../components/ApprovalPinPopup";
-import { paiseToRupees, rupeesToPaise } from "../../../lib/money";
-import { clearSessionToken, getSessionToken } from "../../../lib/session";
+import { ConfirmDialog } from "../../../components/ConfirmDialog";
+import { formatDisplayDate } from "../../../lib/dates";
+import { formatRupees, rupeesToPaise } from "../../../lib/money";
+import { getSessionToken } from "../../../lib/session";
+import { handleBootFailure } from "../../../lib/boot";
 
 export default function StayFolioPage() {
   const router = useRouter();
@@ -39,6 +42,7 @@ export default function StayFolioPage() {
   const [approval, setApproval] = useState<
     "discount" | "dates" | "refund" | "credit" | null
   >(null);
+  const [confirmCheckout, setConfirmCheckout] = useState(false);
 
   async function load(): Promise<void> {
     const result = await fetchStay(params.id);
@@ -60,9 +64,8 @@ export default function StayFolioPage() {
         }
         setCanPay(canTakeStayPayment(me.user.role));
         await load();
-      } catch {
-        clearSessionToken();
-        router.replace("/");
+      } catch (bootError) {
+        handleBootFailure(bootError, router, setError);
       }
     }
     void boot();
@@ -79,14 +82,14 @@ export default function StayFolioPage() {
 
   if (!stay) {
     return (
-      <main className="min-h-screen bg-stone-100 p-6">
+      <main className="min-h-screen bg-canvas p-6">
         <p className="text-lg">Loading…</p>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-stone-100 p-6">
+    <main className="min-h-screen bg-canvas p-6">
       <div className="mb-6 flex items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-semibold">
@@ -94,7 +97,7 @@ export default function StayFolioPage() {
           </h1>
           <p className="text-lg text-stone-600">
             {stay.status} · ID {stay.idType} ****{stay.idLastFour} · checkout{" "}
-            {stay.expectedCheckOutDate}
+            {formatDisplayDate(stay.expectedCheckOutDate)}
           </p>
         </div>
         <button
@@ -146,14 +149,14 @@ export default function StayFolioPage() {
           .filter((line) => !line.removed)
           .map((line) => (
             <p key={line.id} className="text-lg">
-              {line.kind.replace("_", " ")} · {line.quantity} × {line.description} · ₹
-              {paiseToRupees(line.quantity * line.unitPricePaise)}
+              {line.kind.replace("_", " ")} · {line.quantity} × {line.description} ·{" "}
+              {formatRupees(line.quantity * line.unitPricePaise)}
             </p>
           ))}
-        <p className="mt-3 text-lg">Advance ₹{paiseToRupees(stay.advancePaise)}</p>
-        <p className="text-lg">Total ₹{paiseToRupees(stay.totalPaise)}</p>
+        <p className="mt-3 text-lg">Advance {formatRupees(stay.advancePaise)}</p>
+        <p className="text-lg">Total {formatRupees(stay.totalPaise)}</p>
         <p className="text-2xl font-semibold">
-          Remaining ₹{paiseToRupees(stay.remainingPaise)}
+          Remaining {formatRupees(stay.remainingPaise)}
         </p>
       </section>
 
@@ -175,7 +178,7 @@ export default function StayFolioPage() {
               <input className="mb-2 min-h-12 w-full rounded-lg border px-3" placeholder="Advance Rs" value={advanceRupees} onChange={(e) => setAdvanceRupees(e.target.value)} />
               <button
                 type="button"
-                className="min-h-12 w-full rounded-lg bg-stone-900 text-white"
+                className="min-h-12 w-full rounded-lg bg-accent text-on-accent"
                 onClick={() => {
                   void run(async () => {
                     const amountPaise = rupeesToPaise(advanceRupees);
@@ -243,16 +246,7 @@ export default function StayFolioPage() {
           <button
             type="button"
             className="min-h-14 w-full rounded-lg bg-emerald-800 text-lg text-white"
-            onClick={() => {
-              void run(async () => {
-                const result = await checkoutStay(stay.id, {
-                  method: payMethod,
-                  amountPaise: stay.remainingPaise,
-                  tenderedPaise: stay.remainingPaise,
-                });
-                setStay(result.stay);
-              });
-            }}
+            onClick={() => setConfirmCheckout(true)}
           >
             Check out and print
           </button>
@@ -291,6 +285,25 @@ export default function StayFolioPage() {
         </section>
       ) : null}
 
+      <ConfirmDialog
+        open={confirmCheckout}
+        title="Check out this stay?"
+        message="The remaining balance will be collected and the folio will lock."
+        confirmLabel="Check out"
+        destructive={false}
+        onCancel={() => setConfirmCheckout(false)}
+        onConfirm={() => {
+          setConfirmCheckout(false);
+          void run(async () => {
+            const result = await checkoutStay(stay.id, {
+              method: payMethod,
+              amountPaise: stay.remainingPaise,
+              tenderedPaise: stay.remainingPaise,
+            });
+            setStay(result.stay);
+          });
+        }}
+      />
       <ApprovalPinPopup
         open={approval !== null}
         title="Manager approval"

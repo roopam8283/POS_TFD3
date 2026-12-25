@@ -21,7 +21,10 @@ import {
   type RoomTypeView,
   type RoomView,
 } from "../../../lib/api";
-import { clearSessionToken, getSessionToken } from "../../../lib/session";
+import { ConfirmDialog } from "../../../components/ConfirmDialog";
+import { handleBootFailure } from "../../../lib/boot";
+import { errorMessage } from "../../../lib/errors";
+import { getSessionToken } from "../../../lib/session";
 
 const PRESET_AMENITIES = ["AC", "Wi-Fi", "Hot water", "TV", "Geyser"];
 
@@ -51,7 +54,7 @@ function PhotoThumb({ photoId }: { photoId: string }) {
   }
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={url} alt="" className="h-24 w-32 rounded object-cover" />
+    <img src={url} alt="Room photo" className="h-24 w-32 rounded object-cover" />
   );
 }
 
@@ -69,6 +72,8 @@ export default function RoomPhotosPage() {
   const [caption, setCaption] = useState("");
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
 
   const selectedType = roomTypes.find((row) => row.id === roomTypeId) ?? null;
   const typeRooms = rooms.filter((room) => room.roomTypeId === roomTypeId);
@@ -115,9 +120,9 @@ export default function RoomPhotosPage() {
         }
         await loadAll();
         setReady(true);
-      } catch {
-        clearSessionToken();
-        router.replace("/");
+      } catch (bootError) {
+        handleBootFailure(bootError, router, setError);
+        setReady(true);
       }
     }
     void boot();
@@ -148,9 +153,10 @@ export default function RoomPhotosPage() {
   }
 
   async function handleUpload(file: File | undefined): Promise<void> {
-    if (!file || !roomTypeId) {
+    if (!file || !roomTypeId || busy) {
       return;
     }
+    setBusy(true);
     const form = new FormData();
     form.set("roomTypeId", roomTypeId);
     if (roomId) {
@@ -164,9 +170,9 @@ export default function RoomPhotosPage() {
       await loadAll(roomTypeId);
       setError("");
     } catch (uploadError) {
-      setError(
-        uploadError instanceof Error ? uploadError.message : "Upload failed",
-      );
+      setError(errorMessage(uploadError, "Upload failed"));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -191,14 +197,14 @@ export default function RoomPhotosPage() {
 
   if (!ready) {
     return (
-      <main className="min-h-screen bg-stone-100 p-6">
+      <main className="min-h-screen bg-canvas p-6">
         <p className="text-lg">Loading…</p>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-stone-100 p-6">
+    <main className="min-h-screen bg-canvas p-6">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-semibold">Room photos</h1>
         <button
@@ -207,6 +213,13 @@ export default function RoomPhotosPage() {
           onClick={() => router.push("/manager/menu")}
         >
           Back
+        </button>
+        <button
+          type="button"
+          className="min-h-14 rounded-lg bg-white px-6 text-lg shadow"
+          onClick={() => router.push("/manager/room-poster")}
+        >
+          Room poster
         </button>
       </div>
       {error ? <p className="mb-4 text-lg text-red-700">{error}</p> : null}
@@ -217,7 +230,7 @@ export default function RoomPhotosPage() {
             key={roomType.id}
             type="button"
             className={`min-h-14 rounded-lg px-6 text-lg shadow ${
-              roomType.id === roomTypeId ? "bg-stone-900 text-white" : "bg-white"
+              roomType.id === roomTypeId ? "bg-accent text-on-accent" : "bg-white"
             }`}
             onClick={() => {
               setRoomId("");
@@ -248,8 +261,8 @@ export default function RoomPhotosPage() {
                 type="button"
                 className={`min-h-12 rounded-lg px-4 text-lg ${
                   amenities.includes(amenity)
-                    ? "bg-stone-900 text-white"
-                    : "bg-stone-100"
+                    ? "bg-accent text-on-accent"
+                    : "bg-canvas"
                 }`}
                 onClick={() =>
                   setAmenities((current) =>
@@ -294,7 +307,7 @@ export default function RoomPhotosPage() {
           </label>
           <button
             type="button"
-            className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+            className="min-h-14 rounded-lg bg-accent px-6 text-lg text-on-accent"
             onClick={() => {
               void handleSaveCopy();
             }}
@@ -342,6 +355,9 @@ export default function RoomPhotosPage() {
           />
         </label>
 
+        {visiblePhotos.length === 0 ? (
+          <p className="text-lg text-stone-600">No photos for this selection.</p>
+        ) : null}
         {visiblePhotos.map((photo, index) => (
           <div
             key={photo.id}
@@ -365,7 +381,7 @@ export default function RoomPhotosPage() {
             </div>
             <button
               type="button"
-              className="min-h-12 rounded-lg bg-stone-100 px-4"
+              className="min-h-12 rounded-lg bg-canvas px-4"
               disabled={index === 0}
               onClick={() => {
                 void movePhoto(photo.id, -1);
@@ -375,7 +391,7 @@ export default function RoomPhotosPage() {
             </button>
             <button
               type="button"
-              className="min-h-12 rounded-lg bg-stone-100 px-4"
+              className="min-h-12 rounded-lg bg-canvas px-4"
               disabled={index === visiblePhotos.length - 1}
               onClick={() => {
                 void movePhoto(photo.id, 1);
@@ -385,7 +401,7 @@ export default function RoomPhotosPage() {
             </button>
             <button
               type="button"
-              className="min-h-12 rounded-lg bg-stone-100 px-4"
+              className="min-h-12 rounded-lg bg-canvas px-4"
               onClick={() => {
                 void setRoomPhotoCover(photo.id).then(() => loadAll(roomTypeId));
               }}
@@ -395,7 +411,7 @@ export default function RoomPhotosPage() {
             {photo.isActive ? (
               <button
                 type="button"
-                className="min-h-12 rounded-lg bg-stone-100 px-4"
+                className="min-h-12 rounded-lg bg-canvas px-4"
                 onClick={() => {
                   void deactivateRoomPhoto(photo.id).then(() =>
                     loadAll(roomTypeId),
@@ -407,7 +423,7 @@ export default function RoomPhotosPage() {
             ) : (
               <button
                 type="button"
-                className="min-h-12 rounded-lg bg-stone-100 px-4"
+                className="min-h-12 rounded-lg bg-canvas px-4"
                 onClick={() => {
                   void reactivateRoomPhoto(photo.id).then(() =>
                     loadAll(roomTypeId),
@@ -420,15 +436,36 @@ export default function RoomPhotosPage() {
             <button
               type="button"
               className="min-h-12 rounded-lg bg-red-700 px-4 text-white"
-              onClick={() => {
-                void deleteRoomPhoto(photo.id).then(() => loadAll(roomTypeId));
-              }}
+              onClick={() => setDeleteId(photo.id)}
             >
               Delete
             </button>
           </div>
         ))}
       </section>
+      <ConfirmDialog
+        open={deleteId !== null}
+        title="Delete this photo?"
+        message="The photo will be removed from the guest gallery."
+        confirmLabel="Delete"
+        busy={busy}
+        onCancel={() => setDeleteId(null)}
+        onConfirm={() => {
+          if (!deleteId) {
+            return;
+          }
+          setBusy(true);
+          void deleteRoomPhoto(deleteId)
+            .then(() => loadAll(roomTypeId))
+            .catch((deleteError: unknown) => {
+              setError(errorMessage(deleteError, "Delete failed"));
+            })
+            .finally(() => {
+              setBusy(false);
+              setDeleteId(null);
+            });
+        }}
+      />
     </main>
   );
 }

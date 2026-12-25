@@ -15,8 +15,11 @@ import {
   type BookingView,
   type FloorTable,
 } from "../../lib/api";
+import { formatDisplayDate, formatDisplayDateTime } from "../../lib/dates";
 import { rupeesToPaise } from "../../lib/money";
+import { StatusBadge } from "../../components/StatusBadge";
 import { clearSessionToken, getSessionToken } from "../../lib/session";
+import { handleBootFailure } from "../../lib/boot";
 
 function isoDate(value: Date): string {
   return value.toISOString().slice(0, 10);
@@ -86,9 +89,8 @@ export default function BookingsPage() {
           setTableId(tables.tables[0]?.id ?? "");
         }
         setReady(true);
-      } catch {
-        clearSessionToken();
-        router.replace("/");
+      } catch (bootError) {
+        handleBootFailure(bootError, router, setError);
       }
     }
     void boot();
@@ -157,17 +159,17 @@ export default function BookingsPage() {
 
   if (!ready) {
     return (
-      <main className="min-h-screen bg-stone-100 p-6">
+      <main className="min-h-screen bg-canvas p-6">
         <p className="text-lg">Loading…</p>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-stone-100 p-6">
-      <div className="mb-6 flex items-center justify-between gap-4">
+    <main className="min-h-screen bg-canvas p-6">
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-3xl font-semibold">Banquet bookings</h1>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           {isManager ? (
             <button
               type="button"
@@ -179,7 +181,7 @@ export default function BookingsPage() {
           ) : null}
           <button
             type="button"
-            className="min-h-14 rounded-lg bg-stone-900 px-6 text-lg text-white"
+            className="min-h-14 rounded-lg bg-accent px-6 text-lg text-on-accent"
             onClick={() => {
               void handleLogout();
             }}
@@ -196,7 +198,7 @@ export default function BookingsPage() {
             key={item}
             type="button"
             className={`min-h-12 rounded-lg px-4 text-lg ${
-              view === item ? "bg-stone-900 text-white" : "bg-white shadow"
+              view === item ? "bg-accent text-on-accent" : "bg-white shadow"
             }`}
             onClick={() => setView(item)}
           >
@@ -224,25 +226,28 @@ export default function BookingsPage() {
       <section className="mb-8 rounded-lg bg-white p-4 shadow">
         <h2 className="mb-4 text-2xl font-semibold">New enquiry</h2>
         <div className="grid gap-3 md:grid-cols-3">
-          <input className="min-h-14 rounded-lg border px-4" placeholder="Customer name" value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
-          <input className="min-h-14 rounded-lg border px-4" placeholder="Phone" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} />
-          <input className="min-h-14 rounded-lg border px-4" placeholder="Event type" value={eventType} onChange={(e) => setEventType(e.target.value)} />
-          <select className="min-h-14 rounded-lg border px-4" value={tableId} onChange={(e) => setTableId(e.target.value)}>
+          <label className="text-lg">Customer name<input className="mt-1 min-h-14 w-full rounded-lg border px-4" value={customerName} onChange={(e) => setCustomerName(e.target.value)} /></label>
+          <label className="text-lg">Phone<input className="mt-1 min-h-14 w-full rounded-lg border px-4" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} /></label>
+          <label className="text-lg">Event type<input className="mt-1 min-h-14 w-full rounded-lg border px-4" value={eventType} onChange={(e) => setEventType(e.target.value)} /></label>
+          <label className="text-lg">Hall<select className="mt-1 min-h-14 w-full rounded-lg border px-4" value={tableId} onChange={(e) => setTableId(e.target.value)}>
             {halls.map((hall) => (
               <option key={hall.id} value={hall.id}>{hall.name}</option>
             ))}
-          </select>
-          <input type="datetime-local" className="min-h-14 rounded-lg border px-4" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
-          <input type="datetime-local" className="min-h-14 rounded-lg border px-4" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
-          <input className="min-h-14 rounded-lg border px-4" placeholder="Guests" value={guestCount} onChange={(e) => setGuestCount(e.target.value)} />
-          <input className="min-h-14 rounded-lg border px-4" placeholder="Package rupees" value={packageRupees} onChange={(e) => setPackageRupees(e.target.value)} />
-          <input className="min-h-14 rounded-lg border px-4" placeholder="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
+          </select></label>
+          <label className="text-lg">Starts<input type="datetime-local" className="mt-1 min-h-14 w-full rounded-lg border px-4" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} /></label>
+          <label className="text-lg">Ends<input type="datetime-local" className="mt-1 min-h-14 w-full rounded-lg border px-4" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} /></label>
+          <label className="text-lg">Guests<input className="mt-1 min-h-14 w-full rounded-lg border px-4" value={guestCount} onChange={(e) => setGuestCount(e.target.value)} /></label>
+          <label className="text-lg">Package rupees<input className="mt-1 min-h-14 w-full rounded-lg border px-4" value={packageRupees} onChange={(e) => setPackageRupees(e.target.value)} /></label>
+          <label className="text-lg">Notes<input className="mt-1 min-h-14 w-full rounded-lg border px-4" value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
         </div>
-        <button type="button" className="mt-4 min-h-14 rounded-lg bg-stone-900 px-6 text-white" onClick={() => { void handleCreate(); }}>
+        <button type="button" className="mt-4 min-h-14 rounded-lg bg-accent px-6 text-on-accent" onClick={() => { void handleCreate(); }}>
           Save enquiry
         </button>
       </section>
 
+      {bookings.length === 0 ? (
+        <p className="text-lg text-stone-600">No bookings in this view.</p>
+      ) : null}
       {view === "list"
         ? bookings.map((booking) => (
             <button
@@ -251,15 +256,16 @@ export default function BookingsPage() {
               className="mb-3 block w-full rounded-lg bg-white p-4 text-left shadow"
               onClick={() => router.push(`/bookings/${booking.id}`)}
             >
-              <p className="text-lg">
-                {booking.customerName} · {booking.hallName} · {booking.status}
+              <p className="flex flex-wrap items-center gap-2 text-lg">
+                {booking.customerName} · {booking.hallName}
+                <StatusBadge status={booking.status} />
               </p>
-              <p className="text-stone-600">{booking.startsAt.replace("T", " ").slice(0, 16)}</p>
+              <p className="text-stone-600">{formatDisplayDateTime(booking.startsAt)}</p>
             </button>
           ))
         : grouped.map(([date, rows]) => (
             <section key={date} className="mb-4">
-              <h2 className="mb-2 text-xl font-semibold">{date}</h2>
+              <h2 className="mb-2 text-xl font-semibold">{formatDisplayDate(date)}</h2>
               {rows.map((booking) => (
                 <button
                   key={booking.id}

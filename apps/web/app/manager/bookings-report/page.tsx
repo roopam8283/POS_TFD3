@@ -8,8 +8,9 @@ import {
   isManagerRole,
   type BookingView,
 } from "../../../lib/api";
-import { paiseToRupees } from "../../../lib/money";
-import { clearSessionToken, getSessionToken } from "../../../lib/session";
+import { formatRupees } from "../../../lib/money";
+import { getSessionToken } from "../../../lib/session";
+import { handleBootFailure } from "../../../lib/boot";
 
 export default function BookingReportPage() {
   const router = useRouter();
@@ -41,16 +42,15 @@ export default function BookingReportPage() {
           return;
         }
         await load();
-      } catch {
-        clearSessionToken();
-        router.replace("/");
+      } catch (bootError) {
+        handleBootFailure(bootError, router, setError);
       }
     }
     void boot();
   }, [router]);
 
   return (
-    <main className="min-h-screen bg-stone-100 p-6">
+    <main className="min-h-screen bg-canvas p-6">
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-3xl font-semibold">Booking report</h1>
         <button type="button" className="min-h-14 rounded-lg bg-white px-6 shadow" onClick={() => router.push("/manager/menu")}>
@@ -65,11 +65,11 @@ export default function BookingReportPage() {
           Run report
         </button>
       </div>
-      <p className="mb-2 text-lg">Advance received Rs {paiseToRupees(advance)}</p>
-      <p className="mb-6 text-lg">Balance outstanding Rs {paiseToRupees(balance)}</p>
+      <p className="mb-2 text-lg">Advance received {formatRupees(advance)}</p>
+      <p className="mb-6 text-lg">Balance outstanding {formatRupees(balance)}</p>
       {bookings.map((booking) => (
         <p key={booking.id} className="mb-2 rounded-lg bg-white p-4 shadow">
-          {booking.customerName} · {booking.status} · advance Rs {paiseToRupees(booking.advancePaise)} · balance Rs {paiseToRupees(booking.balancePaise)}
+          {booking.customerName} · {booking.status} · advance {formatRupees(booking.advancePaise)} · balance {formatRupees(booking.balancePaise)}
         </p>
       ))}
     </main>

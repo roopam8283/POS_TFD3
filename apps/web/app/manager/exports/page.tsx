@@ -11,7 +11,9 @@ import {
   type ExportRow,
 } from "../../../lib/api";
 import { ApprovalPinPopup } from "../../../components/ApprovalPinPopup";
-import { clearSessionToken, getSessionToken } from "../../../lib/session";
+import { formatDisplayDate } from "../../../lib/dates";
+import { getSessionToken } from "../../../lib/session";
+import { handleBootFailure } from "../../../lib/boot";
 
 const TYPES = [
   "sales",
@@ -53,16 +55,15 @@ export default function ExportsPage() {
           return;
         }
         await reload();
-      } catch {
-        clearSessionToken();
-        router.replace("/");
+      } catch (bootError) {
+        handleBootFailure(bootError, router, setError);
       }
     }
     void boot();
   }, [router]);
 
   return (
-    <main className="min-h-screen bg-stone-100 p-6">
+    <main className="min-h-screen bg-canvas p-6">
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-3xl font-semibold">Exports</h1>
         <button
@@ -101,7 +102,7 @@ export default function ExportsPage() {
               key={type}
               type="button"
               className={`min-h-12 rounded-lg px-3 ${
-                types.includes(type) ? "bg-stone-900 text-white" : "bg-stone-200"
+                types.includes(type) ? "bg-accent text-on-accent" : "bg-stone-200"
               }`}
               onClick={() =>
                 setTypes((current) =>
@@ -121,7 +122,7 @@ export default function ExportsPage() {
               key={item}
               type="button"
               className={`min-h-12 rounded-lg px-4 ${
-                format === item ? "bg-stone-900 text-white" : "bg-stone-200"
+                format === item ? "bg-accent text-on-accent" : "bg-stone-200"
               }`}
               onClick={() => setFormat(item)}
             >
@@ -131,7 +132,7 @@ export default function ExportsPage() {
         </div>
         <button
           type="button"
-          className="min-h-14 w-full rounded-lg bg-stone-900 text-lg text-white"
+          className="min-h-14 w-full rounded-lg bg-accent text-lg text-on-accent"
           onClick={() => setApprovalOpen(true)}
         >
           Create export
@@ -169,7 +170,7 @@ export default function ExportsPage() {
         {rows.map((row) => (
           <div key={row.id} className="rounded-lg bg-white p-4 shadow">
             <p className="text-lg">
-              {row.rangeFrom} to {row.rangeTo} · {row.format}
+              {formatDisplayDate(row.rangeFrom)} to {formatDisplayDate(row.rangeTo)} · {row.format}
             </p>
             <button
               type="button"
